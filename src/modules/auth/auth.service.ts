@@ -453,9 +453,9 @@ export class AuthService {
           app_name: appName,
         },
       });
-      this.logger.info('Welcome email sent', { email: user.email });
-    } catch (error) {
-      this.logger.error('Failed to send welcome email', error);
+      this.logger.info('Welcome email sent');
+    } catch {
+      this.logger.error('Failed to send welcome email');
     }
   }
 }

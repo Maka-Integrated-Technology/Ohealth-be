@@ -62,7 +62,4 @@ export class ApiErrorResponseDto {
 
   @ApiProperty({ example: 'POST' })
   method: string;
-
-  @ApiPropertyOptional({ description: 'Development environments only' })
-  stack?: string;
 }

@@ -365,7 +365,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   describe('Environment-specific behavior', () => {
-    it('should include stack trace in development mode', () => {
+    it('does not expose stack traces in development mode', () => {
       config().env = 'development';
 
       const error = new Error('Test error');
@@ -373,11 +373,39 @@ describe('GlobalExceptionFilter', () => {
 
       filter.catch(error, mockArgumentsHost);
 
-      expect(mockResponse.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          stack: 'Error: Test error\n    at test.js:1:1',
-        }),
+      expect(mockResponse.json.mock.calls[0][0]).not.toHaveProperty('stack');
+    });
+
+    it('keeps provider errors and database details out of logs and responses', () => {
+      const credential = 'secret-refresh-credential';
+      mockRequest.url = `/api/auth/refresh?token=${credential}`;
+      filter.catch(
+        {
+          code: '23505',
+          message: `duplicate ${credential}`,
+          stack: credential,
+        },
+        mockArgumentsHost,
       );
+      expect(JSON.stringify(mockResponse.json.mock.calls)).not.toContain(
+        credential,
+      );
+      expect(
+        JSON.stringify((mockLogger.error as jest.Mock).mock.calls),
+      ).not.toContain(credential);
+
+      (mockLogger.error as jest.Mock).mockClear();
+      (mockResponse.json as jest.Mock).mockClear();
+      filter.catch(
+        new Error(`provider failed ${credential}`),
+        mockArgumentsHost,
+      );
+      expect(JSON.stringify(mockResponse.json.mock.calls)).not.toContain(
+        credential,
+      );
+      expect(
+        JSON.stringify((mockLogger.error as jest.Mock).mock.calls),
+      ).not.toContain(credential);
     });
 
     it('should not include stack trace in production mode', () => {

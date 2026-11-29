@@ -43,4 +43,24 @@ describe('LoggingInterceptor', () => {
     expect(output).not.toContain(credential);
     expect(output).not.toContain('refresh_token');
   });
+
+  it('does not log an exception message or stack containing a credential', async () => {
+    const context = {
+      switchToHttp: () => ({
+        getRequest: () => ({ method: 'POST', path: '/api/auth/login' }),
+        getResponse: () => ({ statusCode: 500 }),
+      }),
+    } as unknown as ExecutionContext;
+    const failure = new Error(`provider rejected ${credential}`);
+    const next = {
+      handle: () => throwError(() => failure),
+    } as CallHandler;
+
+    await expect(
+      lastValueFrom(interceptor.intercept(context, next)),
+    ).rejects.toBe(failure);
+    expect(
+      JSON.stringify((logger.error as jest.Mock).mock.calls),
+    ).not.toContain(credential);
+  });
 });

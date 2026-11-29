@@ -71,13 +71,9 @@ export class LoggingInterceptor implements NestInterceptor {
           .switchToHttp()
           .getResponse<{ statusCode?: number }>();
 
-        const errorMessage =
-          error instanceof Error ? error.message : 'Unknown error';
-        const errorStack = error instanceof Error ? error.stack : undefined;
-
         this.logger.error(
-          `✗ Error: ${method} ${path} - Status: ${res?.statusCode ?? 'UNKNOWN'} - Duration: ${duration}ms - Error: ${errorMessage}`,
-          errorStack,
+          `✗ Error: ${method} ${path} - Status: ${res?.statusCode ?? 'UNKNOWN'} - Duration: ${duration}ms`,
+          undefined,
           LoggingInterceptor.name,
         );
 

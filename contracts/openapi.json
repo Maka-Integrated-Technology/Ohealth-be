@@ -97,10 +97,6 @@
             "example": 42,
             "type": "integer"
           },
-          "stack": {
-            "description": "Development environments only",
-            "type": "string"
-          },
           "status_code": {
             "example": 400,
             "type": "integer"
@@ -356,10 +352,6 @@
             "example": 42,
             "minimum": 1,
             "type": "integer"
-          },
-          "stack": {
-            "description": "Development environments only",
-            "type": "string"
           },
           "status_code": {
             "example": 400,
@@ -2624,10 +2616,6 @@
             "description": "Bounded retry delay for retryable failures",
             "example": 42,
             "type": "integer"
-          },
-          "stack": {
-            "description": "Development environments only",
-            "type": "string"
           },
           "status_code": {
             "example": 400,

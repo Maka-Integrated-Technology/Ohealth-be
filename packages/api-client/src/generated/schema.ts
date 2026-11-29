@@ -1902,8 +1902,6 @@ export interface components {
        * @example 42
        */
       readonly retry_after_seconds?: number;
-      /** @description Development environments only */
-      readonly stack?: string;
       /** @example 400 */
       readonly status_code: number;
       /**
@@ -1986,8 +1984,6 @@ export interface components {
        * @example 42
        */
       readonly retry_after_seconds?: number;
-      /** @description Development environments only */
-      readonly stack?: string;
       /** @example 400 */
       readonly status_code: number;
       /**
@@ -2797,8 +2793,6 @@ export interface components {
        * @example 42
        */
       readonly retry_after_seconds?: number;
-      /** @description Development environments only */
-      readonly stack?: string;
       /** @example 400 */
       readonly status_code: number;
       /**

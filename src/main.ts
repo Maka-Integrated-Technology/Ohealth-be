@@ -66,15 +66,9 @@ async function bootstrap() {
   const loggingInterceptor = app.get(LoggingInterceptor);
   app.useGlobalInterceptors(loggingInterceptor);
 
-  const isDev = configService.get<boolean>('isDev');
   const port = configService.get<string>('port');
   const env = configService.get<string>('env');
   const appName = configService.get<string>('app.name');
-
-  if (isDev) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    app.use(require('morgan')('dev'));
-  }
 
   // Get the Winston logger to use after startup
   const logger = app.get(WINSTON_MODULE_NEST_PROVIDER);
