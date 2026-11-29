@@ -252,6 +252,17 @@ The only supported membership override is `organization.operational`; it takes
 effect only after approval. Unknown, platform, persona, and administrative
 override strings never grant capabilities.
 
+## Request correlation and privacy-safe diagnostics
+
+The HTTP boundary generates a fresh request identifier and ignores any caller
+`X-Request-ID`. Safe request and exception logs, the response header and error
+body carry that identifier. Auth security-audit writes log only the generated
+request identifier and the inserted event identifier as a lookup pointer; the
+audit record itself retains its fixed privacy-safe schema. Logs and development
+errors must not include request headers, cookies, query values, request bodies,
+exception messages, stacks or provider payloads. Failed audit writes do not
+emit a success pointer.
+
 ## Prohibited patterns
 
 - Accepting a role or permission in public registration.

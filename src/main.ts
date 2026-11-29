@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
 
 import { AppModule } from './app.module';
+import { requestCorrelationMiddleware } from './common/utils/request-correlation';
 import { LoggingInterceptor } from './middleware/logging.interceptor';
 import { BrowserSessionConfig } from './modules/auth/browser/browser-session.config';
 import { AuthChallengeDeliveryService } from './modules/auth/challenges/auth-challenge-delivery.service';
@@ -18,6 +19,7 @@ import { OPENAPI_API_PREFIX } from './openapi/openapi.constants';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const configService = app.get(ConfigService);
+  app.use(requestCorrelationMiddleware);
 
   // Fail the application startup, not the first user request, when auth
   // security secrets are absent. The delivery key becomes mandatory when

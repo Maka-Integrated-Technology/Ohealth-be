@@ -8,6 +8,9 @@ import { APP_FILTER } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
 import * as request from 'supertest';
+import type { ApiTransport } from '../packages/api-client/src/core/types';
+import { createApiClient } from '../packages/api-client/src/generated/client';
+import { PathsApiAuthBrowserLoginMfaVerifyPostParametersHeaderXOHealthClient } from '../packages/api-client/src/generated/schema';
 
 import { GlobalExceptionFilter } from '../src/common/exceptions/filters/global-exception.filter';
 import { AuthAbuseGuard } from '../src/modules/auth/challenges/auth-abuse.guard';
@@ -92,6 +95,7 @@ describe('Browser session transport (e2e)', () => {
       }),
     );
     await app.init();
+    await app.listen(0, '127.0.0.1');
   });
 
   beforeEach(() => {
@@ -153,6 +157,80 @@ describe('Browser session transport (e2e)', () => {
     expect(result.headers['set-cookie']?.[0]).toEqual(
       expect.stringContaining('SameSite=Strict'),
     );
+  });
+
+  it('runs generated browser operations over HTTP with cookie custody and forbidden-header rejection', async () => {
+    let cookie = '';
+    const wireRequests: Array<{
+      operationId: string;
+      body: unknown;
+      headers: Headers;
+    }> = [];
+    const httpTransport: ApiTransport = async (operation) => {
+      const headers = new Headers(operation.headers);
+      headers.set('Origin', origin);
+      if (cookie) headers.set('Cookie', cookie);
+      if (operation.body !== undefined) {
+        headers.set('Content-Type', operation.mediaType ?? 'application/json');
+      }
+      wireRequests.push({
+        operationId: operation.operationId,
+        body: operation.body,
+        headers: new Headers(headers),
+      });
+      const response = await fetch(operation.url, {
+        method: operation.method,
+        headers,
+        body:
+          operation.body === undefined
+            ? undefined
+            : JSON.stringify(operation.body),
+      });
+      const setCookie = response.headers.get('set-cookie');
+      if (setCookie) cookie = setCookie.split(';', 1)[0];
+      return {
+        status: response.status,
+        data: await response.json(),
+        headers: Object.fromEntries(response.headers),
+      };
+    };
+    const client = createApiClient({
+      baseUrl: await app.getUrl(),
+      transport: httpTransport,
+      getHeaders: () => ({ Origin: 'https://attacker.example' }),
+    });
+    const headerParameters = {
+      'X-OHealth-Client':
+        PathsApiAuthBrowserLoginMfaVerifyPostParametersHeaderXOHealthClient.browser,
+    };
+
+    const login = await client.BrowserSessionController_verifyLogin({
+      headerParameters,
+      body: {
+        challenge_id: '550e8400-e29b-41d4-a716-446655440000',
+        code: '123456',
+      },
+    });
+    expect(login).not.toHaveProperty('refresh_token');
+    expect(cookie).toBe(`__Host-ohealth_refresh=${oldCredential}`);
+
+    const refresh = await client.BrowserSessionController_refresh({
+      headerParameters,
+    });
+    expect(refresh).not.toHaveProperty('refresh_token');
+    expect(cookie).toBe(`__Host-ohealth_refresh=${newCredential}`);
+    expect(transport.refresh).toHaveBeenCalledWith(oldCredential);
+    expect(wireRequests[1].body).toBeUndefined();
+    expect(wireRequests[1].headers.get('authorization')).toBeNull();
+    expect(wireRequests[1].headers.get('origin')).toBe(origin);
+
+    await expect(
+      client.BrowserSessionController_refresh({
+        headerParameters,
+        headers: { Authorization: 'Bearer forbidden' },
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(transport.refresh).toHaveBeenCalledTimes(1);
   });
 
   it('uses the same browser presentation for contact verification', async () => {

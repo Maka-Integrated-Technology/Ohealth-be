@@ -92,6 +92,11 @@
             "example": "/api/auth/login",
             "type": "string"
           },
+          "request_id": {
+            "description": "Server-generated request correlation identifier",
+            "format": "uuid",
+            "type": "string"
+          },
           "retry_after_seconds": {
             "description": "Bounded retry delay for retryable failures",
             "example": 42,
@@ -114,7 +119,8 @@
           "data",
           "timestamp",
           "path",
-          "method"
+          "method",
+          "request_id"
         ],
         "type": "object"
       },
@@ -347,6 +353,11 @@
             "example": "/api/auth/login",
             "type": "string"
           },
+          "request_id": {
+            "description": "Server-generated request correlation identifier",
+            "format": "uuid",
+            "type": "string"
+          },
           "retry_after_seconds": {
             "description": "Bounded retry delay for retryable failures",
             "example": 42,
@@ -371,7 +382,8 @@
           "data",
           "timestamp",
           "path",
-          "method"
+          "method",
+          "request_id"
         ],
         "type": "object"
       },
@@ -2612,6 +2624,11 @@
             "example": "/api/auth/login",
             "type": "string"
           },
+          "request_id": {
+            "description": "Server-generated request correlation identifier",
+            "format": "uuid",
+            "type": "string"
+          },
           "retry_after_seconds": {
             "description": "Bounded retry delay for retryable failures",
             "example": 42,
@@ -2635,6 +2652,7 @@
           "timestamp",
           "path",
           "method",
+          "request_id",
           "error_code"
         ],
         "type": "object"

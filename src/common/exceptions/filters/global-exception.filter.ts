@@ -11,6 +11,7 @@ import { Request, Response } from 'express';
 import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
 
 import config from '../../../config/config';
+import { requestIdFor } from '../../utils/request-correlation';
 import { safeRequestPath } from '../../utils/request-path';
 import { BaseException } from '../base-exception';
 
@@ -45,6 +46,7 @@ interface IErrorResponse {
   timestamp: string;
   path: string;
   method: string;
+  request_id: string;
   error_code?: string;
   retry_after_seconds?: number;
 }
@@ -67,6 +69,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<IRequestWithUser>();
     const requestPath = safeRequestPath(request);
+    const requestId = requestIdFor(request);
 
     let status: number;
     let message: string | string[];
@@ -97,7 +100,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
       // Log BaseException with additional context
       if (exception instanceof BaseException) {
-        const logMessage = `HTTP exception - Status: ${status} - Path: ${request.method} ${requestPath} - UserId: ${request.user?.id || 'anonymous'}`;
+        const logMessage = `HTTP exception - Status: ${status} - Path: ${request.method} ${requestPath} - UserId: ${request.user?.id || 'anonymous'} - RequestId: ${requestId}`;
         const logLevel = status >= 500 ? 'error' : 'warn';
         if (logLevel === 'error') {
           this.logger.error(logMessage, undefined, GlobalExceptionFilter.name);
@@ -106,7 +109,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         }
       } else {
         // Log other HttpExceptions
-        const logMessage = `HTTP exception - Status: ${status} - Path: ${request.method} ${requestPath}`;
+        const logMessage = `HTTP exception - Status: ${status} - Path: ${request.method} ${requestPath} - RequestId: ${requestId}`;
         const logLevel = status >= 500 ? 'error' : 'warn';
         if (logLevel === 'error') {
           this.logger.error(logMessage, undefined, GlobalExceptionFilter.name);
@@ -129,7 +132,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       error = validationError.response?.error || 'Validation Error';
 
       this.logger.warn(
-        `Validation Error - Status: ${status} - Path: ${request.method} ${requestPath}`,
+        `Validation Error - Status: ${status} - Path: ${request.method} ${requestPath} - RequestId: ${requestId}`,
         GlobalExceptionFilter.name,
       );
     }
@@ -149,7 +152,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           : 'DATABASE_ERROR';
 
       this.logger.error(
-        `Database Error - Code: ${error} - Path: ${request.method} ${requestPath}`,
+        `Database Error - Code: ${error} - Path: ${request.method} ${requestPath} - RequestId: ${requestId}`,
         undefined,
         GlobalExceptionFilter.name,
       );
@@ -161,7 +164,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       error = 'INTERNAL_SERVER_ERROR';
 
       this.logger.error(
-        `Unhandled Exception - Path: ${request.method} ${requestPath} - UserId: ${request.user?.id || 'anonymous'}`,
+        `Unhandled Exception - Path: ${request.method} ${requestPath} - UserId: ${request.user?.id || 'anonymous'} - RequestId: ${requestId}`,
         undefined,
         GlobalExceptionFilter.name,
       );
@@ -178,6 +181,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
       path: requestPath,
       method: request.method,
+      request_id: requestId,
     };
 
     if (errorCode) errorResponse.error_code = errorCode;

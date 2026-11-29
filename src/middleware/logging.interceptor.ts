@@ -10,6 +10,7 @@ import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
 import { Observable, throwError } from 'rxjs';
 import { tap, catchError } from 'rxjs/operators';
 
+import { requestIdFor } from '../common/utils/request-correlation';
 import { safeRequestPath } from '../common/utils/request-path';
 
 @Injectable()
@@ -29,6 +30,7 @@ export class LoggingInterceptor implements NestInterceptor {
     }>();
     const method = req?.method ?? 'UNKNOWN_METHOD';
     const path = req ? safeRequestPath(req) : 'UNKNOWN_PATH';
+    const requestId = req ? requestIdFor(req) : 'UNKNOWN_REQUEST';
     // const body = req?.body ?? {};
 
     // Record start time for calculating request duration
@@ -37,7 +39,7 @@ export class LoggingInterceptor implements NestInterceptor {
     // Log incoming request
     // Using 'http' level for HTTP request logs (you can also use 'log' or 'info')
     this.logger.log(
-      `→ Incoming Request: ${method} ${path}`,
+      `→ Incoming Request: ${method} ${path} - RequestId: ${requestId}`,
       LoggingInterceptor.name,
     );
 
@@ -59,7 +61,7 @@ export class LoggingInterceptor implements NestInterceptor {
         const statusCode = res?.statusCode ?? 'UNKNOWN';
 
         this.logger.log(
-          `← Response: ${method} ${path} - Status: ${statusCode} - Duration: ${duration}ms`,
+          `← Response: ${method} ${path} - Status: ${statusCode} - Duration: ${duration}ms - RequestId: ${requestId}`,
           LoggingInterceptor.name,
         );
       }),
@@ -72,7 +74,7 @@ export class LoggingInterceptor implements NestInterceptor {
           .getResponse<{ statusCode?: number }>();
 
         this.logger.error(
-          `✗ Error: ${method} ${path} - Status: ${res?.statusCode ?? 'UNKNOWN'} - Duration: ${duration}ms`,
+          `✗ Error: ${method} ${path} - Status: ${res?.statusCode ?? 'UNKNOWN'} - Duration: ${duration}ms - RequestId: ${requestId}`,
           undefined,
           LoggingInterceptor.name,
         );

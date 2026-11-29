@@ -62,4 +62,10 @@ export class ApiErrorResponseDto {
 
   @ApiProperty({ example: 'POST' })
   method: string;
+
+  @ApiProperty({
+    description: 'Server-generated request correlation identifier',
+    format: 'uuid',
+  })
+  request_id: string;
 }
