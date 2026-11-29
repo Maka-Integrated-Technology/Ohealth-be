@@ -1,3 +1,9 @@
+import { execFile } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
 import {
   INestApplication,
   UnauthorizedException,
@@ -7,12 +13,15 @@ import { ConfigService } from '@nestjs/config';
 import { APP_FILTER } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
+import * as express from 'express';
 import * as request from 'supertest';
 import type { ApiTransport } from '../packages/api-client/src/core/types';
 import { createApiClient } from '../packages/api-client/src/generated/client';
 import { PathsApiAuthBrowserLoginMfaVerifyPostParametersHeaderXOHealthClient } from '../packages/api-client/src/generated/schema';
 
 import { GlobalExceptionFilter } from '../src/common/exceptions/filters/global-exception.filter';
+import { AuthController } from '../src/modules/auth/auth.controller';
+import { AuthService } from '../src/modules/auth/auth.service';
 import { AuthAbuseGuard } from '../src/modules/auth/challenges/auth-abuse.guard';
 import { AuthRateLimitService } from '../src/modules/auth/challenges/auth-rate-limit.service';
 import { BrowserSessionConfig } from '../src/modules/auth/browser/browser-session.config';
@@ -26,6 +35,7 @@ import { CompleteGoogleOAuthDto } from '../src/modules/auth/oauth/oauth.dto';
 describe('Browser session transport (e2e)', () => {
   let app: INestApplication;
   const origin = 'https://app.ohealth.example';
+  const chromeBin = process.env.CHROME_BIN ?? '/usr/bin/google-chrome';
   const oldCredential = 'a'.repeat(43);
   const newCredential = 'b'.repeat(43);
   const expiresAt = new Date(Date.now() + 60_000);
@@ -47,6 +57,7 @@ describe('Browser session transport (e2e)', () => {
     completeGoogle: jest.fn(),
   };
   const oauth = { complete: jest.fn() };
+  const mobileAuth = { refreshToken: jest.fn() };
   const browserOAuthTransport = new BrowserSessionTransportService(
     {} as never,
     oauth as never,
@@ -63,15 +74,16 @@ describe('Browser session transport (e2e)', () => {
     error: jest.fn(),
     warn: jest.fn(),
   };
+  let config: ConfigService;
 
   beforeAll(async () => {
-    const config = new ConfigService({
+    config = new ConfigService({
       NODE_ENV: 'production',
       AUTH_BROWSER_SESSION_ENABLED: 'true',
       cors: { origins: [origin] },
     });
     const module = await Test.createTestingModule({
-      controllers: [BrowserSessionController],
+      controllers: [BrowserSessionController, AuthController],
       providers: [
         BrowserSessionConfig,
         BrowserSessionCookieService,
@@ -80,11 +92,20 @@ describe('Browser session transport (e2e)', () => {
         { provide: ConfigService, useValue: config },
         { provide: AuthRateLimitService, useValue: rates },
         { provide: BrowserSessionTransportService, useValue: transport },
+        { provide: AuthService, useValue: mobileAuth },
         { provide: WINSTON_MODULE_NEST_PROVIDER, useValue: logger },
         { provide: APP_FILTER, useClass: GlobalExceptionFilter },
       ],
     }).compile();
     app = module.createNestApplication();
+    const http = app.getHttpAdapter().getInstance() as express.Express;
+    http.use(
+      '/generated-client',
+      express.static(join(process.cwd(), 'packages/api-client/dist')),
+    );
+    http.get('/browser-acceptance', (_req, res) => {
+      res.type('html').send(browserAcceptancePage());
+    });
     app.enableCors({ origin: [origin], credentials: true });
     app.setGlobalPrefix('api');
     app.useGlobalPipes(
@@ -117,6 +138,14 @@ describe('Browser session transport (e2e)', () => {
       sessionExpiresAt: expiresAt,
     });
     transport.logout.mockResolvedValue({ message: 'logout success' });
+    mobileAuth.refreshToken.mockResolvedValue({
+      status_code: 200,
+      message: 'Token refreshed',
+      data: {
+        access_token: 'mobile-access-token',
+        refresh_token: 'n'.repeat(43),
+      },
+    });
     oauth.complete.mockResolvedValue({
       ...response,
       refresh_token: oldCredential,
@@ -232,6 +261,90 @@ describe('Browser session transport (e2e)', () => {
     ).rejects.toMatchObject({ status: 400 });
     expect(transport.refresh).toHaveBeenCalledTimes(1);
   });
+
+  it('runs the generated mobile refresh operation over HTTP with JSON credential custody', async () => {
+    const credential = 'm'.repeat(43);
+    const wireRequests: Array<{ body: unknown; headers: Headers }> = [];
+    const httpTransport: ApiTransport = async (operation) => {
+      const headers = new Headers(operation.headers);
+      if (operation.body !== undefined) {
+        headers.set('Content-Type', operation.mediaType ?? 'application/json');
+      }
+      wireRequests.push({
+        body: operation.body,
+        headers: new Headers(headers),
+      });
+      const response = await fetch(operation.url, {
+        method: operation.method,
+        headers,
+        body:
+          operation.body === undefined
+            ? undefined
+            : JSON.stringify(operation.body),
+      });
+      return { status: response.status, data: await response.json() };
+    };
+    const client = createApiClient({
+      baseUrl: await app.getUrl(),
+      transport: httpTransport,
+    });
+    const refreshed = await client.AuthController_refreshToken({
+      body: { refresh_token: credential },
+    });
+    expect(refreshed.data.refresh_token).toBe('n'.repeat(43));
+    expect(mobileAuth.refreshToken).toHaveBeenCalledWith({
+      refresh_token: credential,
+    });
+    expect(wireRequests[0].body).toEqual({ refresh_token: credential });
+    expect(wireRequests[0].headers.get('content-type')).toBe(
+      'application/json',
+    );
+    expect(wireRequests[0].headers.get('cookie')).toBeNull();
+    expect(wireRequests[0].headers.get('authorization')).toBeNull();
+    expect(wireRequests[0].headers.get('x-ohealth-client')).toBeNull();
+
+    await expect(
+      client.AuthController_refreshToken({
+        body: { refresh_token: 'invalid' },
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(mobileAuth.refreshToken).toHaveBeenCalledTimes(1);
+  });
+
+  (existsSync(chromeBin) ? it : it.skip)(
+    'runs generated browser operations in real Chrome with user-agent cookie and Origin handling',
+    async () => {
+      const profile = mkdtempSync(join(tmpdir(), 'ohealth-chrome-163-'));
+      config.set('NODE_ENV', 'development');
+      const browserOrigin = await app.getUrl();
+      config.set('cors.origins', [origin, browserOrigin]);
+      try {
+        const result = await promisify(execFile)(
+          chromeBin,
+          [
+            '--headless=new',
+            '--no-sandbox',
+            '--disable-gpu',
+            '--disable-dev-shm-usage',
+            '--no-first-run',
+            '--virtual-time-budget=10000',
+            '--dump-dom',
+            `--user-data-dir=${profile}`,
+            `${browserOrigin}/browser-acceptance`,
+          ],
+          { encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024 },
+        );
+        expect(result.stdout).toContain('data-result="pass"');
+        expect(transport.refresh).toHaveBeenCalledWith(oldCredential);
+        expect(transport.refresh).toHaveBeenCalledTimes(1);
+      } finally {
+        config.set('NODE_ENV', 'production');
+        config.set('cors.origins', [origin]);
+        rmSync(profile, { recursive: true, force: true });
+      }
+    },
+    45000,
+  );
 
   it('uses the same browser presentation for contact verification', async () => {
     const result = await request(app.getHttpServer())
@@ -436,5 +549,34 @@ describe('Browser session transport (e2e)', () => {
       .post(path)
       .set('Origin', origin)
       .set('X-OHealth-Client', 'browser');
+  }
+
+  function browserAcceptancePage(): string {
+    return `<!doctype html><html><body data-result="pending"><script type="module">
+      import { createApiClient, PathsApiAuthBrowserLoginMfaVerifyPostParametersHeaderXOHealthClient as ClientHeader } from '/generated-client/index.js';
+      const transport = async (operation) => {
+        if (Object.keys(operation.headers).some((name) => name.toLowerCase() === 'origin')) throw new Error('caller Origin survived');
+        const headers = new Headers(operation.headers);
+        if (operation.body !== undefined) headers.set('Content-Type', operation.mediaType || 'application/json');
+        const response = await fetch(operation.url, {
+          method: operation.method, headers, credentials: 'include',
+          body: operation.body === undefined ? undefined : JSON.stringify(operation.body),
+        });
+        return { status: response.status, data: await response.json() };
+      };
+      try {
+        const client = createApiClient({ baseUrl: location.origin, transport, getHeaders: () => ({ Origin: 'https://attacker.example' }) });
+        const headerParameters = { 'X-OHealth-Client': ClientHeader.browser };
+        const login = await client.BrowserSessionController_verifyLogin({ headerParameters, body: { challenge_id: '550e8400-e29b-41d4-a716-446655440000', code: '123456' } });
+        if ('refresh_token' in login) throw new Error('browser credential in JSON');
+        const refreshed = await client.BrowserSessionController_refresh({ headerParameters });
+        if ('refresh_token' in refreshed) throw new Error('refresh credential in JSON');
+        let forbidden = false;
+        try { await client.BrowserSessionController_refresh({ headerParameters, headers: { Authorization: 'Bearer forbidden' } }); }
+        catch (error) { forbidden = error.status === 400; }
+        if (!forbidden) throw new Error('forbidden Authorization accepted');
+        document.body.dataset.result = 'pass';
+      } catch (error) { document.body.dataset.result = 'fail'; document.body.textContent = String(error); }
+    </script></body></html>`;
   }
 });
