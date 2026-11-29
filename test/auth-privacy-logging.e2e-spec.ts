@@ -37,30 +37,60 @@ describe('auth request privacy and correlation over HTTP', () => {
     await app.close();
   });
 
-  it('keeps each secret-bearing input out of logs and development errors', async () => {
-    const sentinels = {
-      authorization: 'sentinel-authorization-163',
-      cookie: 'sentinel-cookie-163',
-      query: 'sentinel-query-163',
-      oauth: 'sentinel-oauth-163',
-      refresh: 'sentinel-refresh-163',
-      challenge: 'sentinel-challenge-163',
-      provider: 'sentinel-provider-163',
-      callerRequestId: 'sentinel-caller-request-id-163',
+  it.each([
+    {
+      source: 'Authorization',
+      sentinel: 'sentinel-authorization-163',
+      header: 'Authorization',
+    },
+    { source: 'Cookie', sentinel: 'sentinel-cookie-163', header: 'Cookie' },
+    { source: 'query', sentinel: 'sentinel-query-163', query: true },
+    {
+      source: 'OAuth body',
+      sentinel: 'sentinel-oauth-163',
+      bodyKey: 'oauth_code',
+    },
+    {
+      source: 'refresh body',
+      sentinel: 'sentinel-refresh-163',
+      bodyKey: 'refresh_token',
+    },
+    {
+      source: 'challenge body',
+      sentinel: 'sentinel-challenge-163',
+      bodyKey: 'challenge_code',
+    },
+    {
+      source: 'provider error',
+      sentinel: 'sentinel-provider-163',
+      bodyKey: 'provider_error',
+    },
+    {
+      source: 'caller request ID',
+      sentinel: 'sentinel-caller-request-id-163',
+      header: 'X-Request-ID',
+    },
+  ])('keeps $source out of logs and development errors', async (testCase) => {
+    logger.log.mockClear();
+    logger.warn.mockClear();
+    logger.error.mockClear();
+    let call = request(app.getHttpServer()).post('/auth/privacy-probe');
+    if (testCase.header) {
+      call = call.set(
+        testCase.header,
+        testCase.header === 'Authorization'
+          ? `Bearer ${testCase.sentinel}`
+          : testCase.header === 'Cookie'
+            ? `refresh=${testCase.sentinel}`
+            : testCase.sentinel,
+      );
+    }
+    if (testCase.query) call = call.query({ proof: testCase.sentinel });
+    const body: Record<string, string> = {
+      provider_error: 'synthetic-provider-baseline',
     };
-
-    const response = await request(app.getHttpServer())
-      .post(`/auth/privacy-probe?proof=${sentinels.query}`)
-      .set('Authorization', `Bearer ${sentinels.authorization}`)
-      .set('Cookie', `refresh=${sentinels.cookie}`)
-      .set('X-Request-ID', sentinels.callerRequestId)
-      .send({
-        oauth_code: sentinels.oauth,
-        refresh_token: sentinels.refresh,
-        challenge_code: sentinels.challenge,
-        provider_error: sentinels.provider,
-      })
-      .expect(500);
+    if (testCase.bodyKey) body[testCase.bodyKey] = testCase.sentinel;
+    const response = await call.send(body).expect(500);
 
     const requestId = response.body.request_id as string;
     expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i);
@@ -73,9 +103,8 @@ describe('auth request privacy and correlation over HTTP', () => {
         logger.error.mock.calls,
       ],
     });
-    for (const sentinel of Object.values(sentinels)) {
-      expect(safeOutput).not.toContain(sentinel);
-    }
+    expect(safeOutput).not.toContain(testCase.sentinel);
+    expect(safeOutput).not.toContain('synthetic-provider-baseline');
     expect(logger.log.mock.calls.length).toBeGreaterThan(0);
     expect(logger.error.mock.calls.length).toBeGreaterThanOrEqual(2);
     for (const call of [...logger.log.mock.calls, ...logger.error.mock.calls]) {
