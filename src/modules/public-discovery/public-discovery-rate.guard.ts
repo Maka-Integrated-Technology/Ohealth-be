@@ -69,7 +69,7 @@ export class PublicDiscoveryRateGuard implements CanActivate {
     const ip = this.clientAddress(request);
     // The scope and identity are independent of resource IDs, query values,
     // account state, and credentials. Every public discovery read costs one hit.
-    const result = await this.rates.consume(
+    const result = await this.rates.consumeWithCleanup(
       'public-discovery:ip',
       ip,
       MAX_REQUESTS,

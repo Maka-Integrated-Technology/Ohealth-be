@@ -6,10 +6,10 @@ import { AuthRateLimitService } from '../auth/challenges/auth-rate-limit.service
 import { PublicDiscoveryRateGuard } from './public-discovery-rate.guard';
 
 describe('PublicDiscoveryRateGuard', () => {
-  const consume = jest.fn();
+  const consumeWithCleanup = jest.fn();
   const headers = new Map<string, string>();
   const guard = new PublicDiscoveryRateGuard(
-    { consume } as unknown as AuthRateLimitService,
+    { consumeWithCleanup } as unknown as AuthRateLimitService,
     { get: () => '10.0.0.0/8' } as unknown as ConfigService,
   );
   const context = (
@@ -32,9 +32,13 @@ describe('PublicDiscoveryRateGuard', () => {
     }) as ExecutionContext;
 
   beforeEach(() => {
-    consume.mockReset();
+    consumeWithCleanup.mockReset();
     headers.clear();
-    consume.mockResolvedValue({ allowed: true, hits: 1, retryAfterSeconds: 0 });
+    consumeWithCleanup.mockResolvedValue({
+      allowed: true,
+      hits: 1,
+      retryAfterSeconds: 0,
+    });
   });
 
   it('charges the same identity and scope for visible, hidden, and missing resources', async () => {
@@ -43,7 +47,7 @@ describe('PublicDiscoveryRateGuard', () => {
         guard.canActivate(context(`/api/public/professionals/${id}`)),
       ).resolves.toBe(true);
     }
-    expect(consume.mock.calls).toEqual(
+    expect(consumeWithCleanup.mock.calls).toEqual(
       Array.from({ length: 3 }, () => [
         'public-discovery:ip',
         '192.0.2.10',
@@ -59,7 +63,7 @@ describe('PublicDiscoveryRateGuard', () => {
     await guard.canActivate(
       context('/api/public/specialities', '192.0.2.10', '198.51.100.3'),
     );
-    expect(consume).toHaveBeenCalledWith(
+    expect(consumeWithCleanup).toHaveBeenCalledWith(
       'public-discovery:ip',
       '192.0.2.10',
       60,
@@ -71,7 +75,7 @@ describe('PublicDiscoveryRateGuard', () => {
     await guard.canActivate(
       context('/api/public/specialities', '10.0.0.2', '203.0.113.4, 10.0.0.1'),
     );
-    expect(consume).toHaveBeenCalledWith(
+    expect(consumeWithCleanup).toHaveBeenCalledWith(
       'public-discovery:ip',
       '203.0.113.4',
       60,
@@ -80,7 +84,7 @@ describe('PublicDiscoveryRateGuard', () => {
   });
 
   it('returns a state-independent 429 with bounded rate headers', async () => {
-    consume.mockResolvedValue({
+    consumeWithCleanup.mockResolvedValue({
       allowed: false,
       hits: 61,
       retryAfterSeconds: 12,
@@ -99,6 +103,6 @@ describe('PublicDiscoveryRateGuard', () => {
       guard.canActivate(context('/api/professionals/me')),
     ).resolves.toBe(true);
     await expect(guard.canActivate(context('/health'))).resolves.toBe(true);
-    expect(consume).not.toHaveBeenCalled();
+    expect(consumeWithCleanup).not.toHaveBeenCalled();
   });
 });

@@ -8,11 +8,15 @@ import config from '../../src/config/config';
 import { initializeDataSource } from '../../src/database/data-source';
 import { AuthChallengeDeliveryService } from '../../src/modules/auth/challenges/auth-challenge-delivery.service';
 import { AuthChallengeService } from '../../src/modules/auth/challenges/auth-challenge.service';
+import { AuthRateLimitService } from '../../src/modules/auth/challenges/auth-rate-limit.service';
 import { EmailDestinationService } from '../../src/modules/auth/email-change/email-destination';
 import { AuthSecurityAuditService } from '../../src/modules/auth/security-audit/auth-security-audit.service';
 import { EmailService } from '../../src/modules/email/email.service';
 
 class ChallengeDispatchUsageError extends Error {}
+
+const RATE_BUCKET_CLEANUP_BATCH_SIZE = 500;
+const RATE_BUCKET_CLEANUP_MAX_BATCHES = 20;
 
 interface IOptions {
   batchSize: number;
@@ -63,6 +67,7 @@ async function main(): Promise<void> {
   try {
     const email = new EmailService(settings);
     const challenges = new AuthChallengeService(dataSource, settings);
+    const rateLimits = new AuthRateLimitService(dataSource, settings);
     challenges.assertConfigured();
     const service = new AuthChallengeDeliveryService(
       dataSource,
@@ -75,6 +80,18 @@ async function main(): Promise<void> {
     service.assertConfigured();
     do {
       const result = await service.dispatchBatch(options.batchSize);
+      let rateBucketsPruned = 0;
+      for (
+        let batch = 0;
+        batch < RATE_BUCKET_CLEANUP_MAX_BATCHES && !stopping;
+        batch++
+      ) {
+        const removed = await rateLimits.pruneExpired(
+          RATE_BUCKET_CLEANUP_BATCH_SIZE,
+        );
+        rateBucketsPruned += removed;
+        if (removed < RATE_BUCKET_CLEANUP_BATCH_SIZE) break;
+      }
       // Aggregate-only operational signals; no addresses, codes, or token IDs.
       const metrics: Array<{
         pending: string;
@@ -105,6 +122,8 @@ async function main(): Promise<void> {
           expiredLeases +
           ' oldest_pending_seconds=' +
           oldestSeconds +
+          ' rate_buckets_pruned=' +
+          rateBucketsPruned +
           '\n',
       );
       if (oldestSeconds >= 120 || expiredLeases > 0) {

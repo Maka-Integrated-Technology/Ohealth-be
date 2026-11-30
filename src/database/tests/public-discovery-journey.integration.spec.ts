@@ -61,6 +61,22 @@ integration('public discovery journey on real PostgreSQL (#146)', () => {
   const name = 'discovery_journey_' + randomUUID().replaceAll('-', '');
   const statements: Array<{ sql: string; parameters: unknown[] }> = [];
   const reads = () => statements.filter(({ sql }) => sql.startsWith('SELECT'));
+  const expectRequestWork = (serviceReads: number) => {
+    expect(reads()).toHaveLength(serviceReads);
+    expect(
+      statements.filter(({ sql }) => sql.startsWith('WITH expired AS')),
+    ).toHaveLength(1);
+    expect(
+      statements.filter(({ sql }) =>
+        sql.includes('INSERT INTO auth_rate_limit_buckets'),
+      ),
+    ).toHaveLength(1);
+    expect(
+      statements.filter(({ sql }) => sql === 'START TRANSACTION'),
+    ).toHaveLength(1);
+    expect(statements.filter(({ sql }) => sql === 'COMMIT')).toHaveLength(1);
+    expect(statements).toHaveLength(serviceReads + 4);
+  };
   const recorder: Logger = {
     logQuery: (sql, parameters) =>
       statements.push({ sql, parameters: parameters ?? [] }),
@@ -290,7 +306,7 @@ integration('public discovery journey on real PostgreSQL (#146)', () => {
       .get('/api/public/specialities')
       .expect(200);
     // TypeORM skips the count statement when the first page is incomplete.
-    expect(reads()).toHaveLength(1);
+    expectRequestWork(1);
     expect(catalogue.headers['cache-control']).toBe('no-store');
     expect(catalogue.body.data.items).toContainEqual(
       expect.objectContaining({ id: specialityId }),
@@ -313,7 +329,7 @@ integration('public discovery journey on real PostgreSQL (#146)', () => {
         order: 'asc',
       })
       .expect(200);
-    expect(reads()).toHaveLength(2);
+    expectRequestWork(2);
     expect(directory.headers['cache-control']).toBe('no-store');
     expect(directory.body.data.meta.total).toBe(20001);
     expect(directory.body.data.items).toHaveLength(50);
@@ -332,7 +348,7 @@ integration('public discovery journey on real PostgreSQL (#146)', () => {
     const detail = await server()
       .get(`/api/public/professionals/${visibleId}`)
       .expect(200);
-    expect(reads()).toHaveLength(2);
+    expectRequestWork(2);
     expect(detail.headers['cache-control']).toBe('no-store');
     expect(Object.keys(detail.body.data).sort()).toEqual(
       [...FIELDS, 'about'].sort(),
@@ -344,7 +360,7 @@ integration('public discovery journey on real PostgreSQL (#146)', () => {
       .get(`/api/public/professionals/${visibleId}/availability`)
       .query({ from: day(), to: day() })
       .expect(200);
-    expect(reads()).toHaveLength(2);
+    expectRequestWork(2);
     expect(availability.headers['cache-control']).toBe('no-store');
     expect(availability.body.data.days[0].slots).toHaveLength(1);
     expect(Object.keys(availability.body.data.days[0].slots[0]).sort()).toEqual(
@@ -372,7 +388,7 @@ integration('public discovery journey on real PostgreSQL (#146)', () => {
         const result = await server()
           .get(`/api/public/professionals/${id}${suffix}`)
           .expect(404);
-        expect(reads()).toHaveLength(1);
+        expectRequestWork(1);
         expect(result.body.message).toBe(baseline.body.message);
         expect(result.body.error_code).toBe(baseline.body.error_code);
         expect(result.headers['cache-control']).toBe('no-store');
@@ -402,9 +418,11 @@ integration('public discovery journey on real PostgreSQL (#146)', () => {
     for (const [label, path, query] of paths) {
       statements.length = 0;
       await server().get(path).query(query).expect(200);
+      const totalStatements = statements.length;
       const serviceReads = reads();
       expect(serviceReads.length).toBeGreaterThanOrEqual(1);
       expect(serviceReads.length).toBeLessThanOrEqual(2);
+      expectRequestWork(serviceReads.length);
       if (label === 'directory') {
         if (
           serviceReads[0].sql.includes('Load') ||
@@ -451,30 +469,82 @@ integration('public discovery journey on real PostgreSQL (#146)', () => {
       // Only safe plan metrics and query counts are logged; no SQL, parameters,
       // search text, account data, or identifiers enter CI output.
       // eslint-disable-next-line no-console
-      console.info(`public-discovery-plan ${label} ${JSON.stringify(plans)}`);
+      console.info(
+        `public-discovery-plan ${label} ` +
+          JSON.stringify({ total_statements: totalStatements, plans }),
+      );
     }
   });
 
-  it('enforces the shared public budget before reaching a resource', async () => {
-    let limited: request.Response | undefined;
-    for (let attempt = 0; attempt < 61; attempt++) {
-      const result = await server().get(
-        `/api/public/professionals/${randomUUID()}`,
-      );
-      if (result.status === 429) {
-        limited = result;
-        break;
-      }
-      expect(result.status).toBe(404);
-    }
-    expect(limited).toBeDefined();
-    expect(limited?.headers['ratelimit-limit']).toBe('60');
-    expect(limited?.headers['ratelimit-remaining']).toBe('0');
-    expect(Number(limited?.headers['retry-after'])).toBeGreaterThan(0);
-    expect(limited?.headers['cache-control']).toBe('no-store');
-    expect(limited?.body.message).toBe(
-      'Too many requests. Please try again later.',
+  it('bounds pseudonymous bucket retention in request and worker batches', async () => {
+    await database.query('TRUNCATE auth_rate_limit_buckets');
+    await database.query(
+      `INSERT INTO auth_rate_limit_buckets (key_hash, hits, window_ends_at)
+       SELECT lpad(to_hex(n), 64, '0'), 1, now() - interval '1 minute'
+       FROM generate_series(1, 750) n`,
     );
-    publicBody(limited?.body);
+
+    statements.length = 0;
+    await server().get('/api/public/specialities').expect(200);
+    expectRequestWork(1);
+    const afterRequest: Array<{ expired: number; total: number }> =
+      await database.query(
+        `SELECT count(*) FILTER (WHERE window_ends_at <= now())::int AS expired,
+                count(*)::int AS total
+         FROM auth_rate_limit_buckets`,
+      );
+    expect(afterRequest).toEqual([{ expired: 250, total: 251 }]);
+
+    const rates = app.get(AuthRateLimitService);
+    await expect(rates.pruneExpired()).resolves.toBe(250);
+    const afterWorker: Array<{ expired: number; total: number }> =
+      await database.query(
+        `SELECT count(*) FILTER (WHERE window_ends_at <= now())::int AS expired,
+                count(*)::int AS total
+         FROM auth_rate_limit_buckets`,
+      );
+    expect(afterWorker).toEqual([{ expired: 0, total: 1 }]);
   });
+
+  it('atomically enforces one budget under concurrency and counts all work', async () => {
+    await database.query('TRUNCATE auth_rate_limit_buckets');
+    statements.length = 0;
+    const replies = await Promise.all(
+      Array.from({ length: 100 }, () =>
+        server().get(`/api/public/professionals/${randomUUID()}`),
+      ),
+    );
+    expect(replies.filter(({ status }) => status === 404)).toHaveLength(60);
+    const limited = replies.filter(({ status }) => status === 429);
+    expect(limited).toHaveLength(40);
+    limited.forEach((reply) => {
+      expect(reply.headers['ratelimit-limit']).toBe('60');
+      expect(reply.headers['ratelimit-remaining']).toBe('0');
+      expect(Number(reply.headers['retry-after'])).toBeGreaterThan(0);
+      expect(reply.headers['cache-control']).toBe('no-store');
+      expect(reply.body.message).toBe(
+        'Too many requests. Please try again later.',
+      );
+      publicBody(reply.body);
+    });
+
+    expect(
+      statements.filter(({ sql }) => sql.startsWith('WITH expired AS')),
+    ).toHaveLength(100);
+    expect(
+      statements.filter(({ sql }) =>
+        sql.includes('INSERT INTO auth_rate_limit_buckets'),
+      ),
+    ).toHaveLength(100);
+    expect(reads()).toHaveLength(60);
+    expect(
+      statements.filter(({ sql }) => sql === 'START TRANSACTION'),
+    ).toHaveLength(100);
+    expect(statements.filter(({ sql }) => sql === 'COMMIT')).toHaveLength(100);
+    expect(statements).toHaveLength(460);
+    const buckets: Array<{ hits: number }> = await database.query(
+      'SELECT hits FROM auth_rate_limit_buckets',
+    );
+    expect(buckets).toEqual([{ hits: 100 }]);
+  }, 30_000);
 });
