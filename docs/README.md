@@ -5,6 +5,10 @@ must follow.
 
 ## Documents
 
+- [`canonical-auth-profile-consumer-handoff-v1.md`](canonical-auth-profile-consumer-handoff-v1.md)
+  — pinned canonical auth and basic profile/settings integration contract for
+  consumers.
+
 1. [Architecture](./01-architecture.md) — system boundaries, runtime components,
    and dependency direction.
 2. [Identity and access](./02-identity-and-access.md) — registration, verification,
