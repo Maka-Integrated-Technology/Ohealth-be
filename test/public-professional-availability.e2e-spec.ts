@@ -229,7 +229,13 @@ describe('Public professional availability (#145)', () => {
   ) =>
     server().get(`/api/public/professionals/${id}/availability`).query(query);
   const stripVolatile = (body: Record<string, unknown>) => {
-    const { timestamp: _timestamp, path: _path, stack: _stack, ...rest } = body;
+    const {
+      timestamp: _timestamp,
+      path: _path,
+      stack: _stack,
+      request_id: _requestId,
+      ...rest
+    } = body;
     return rest;
   };
   const readsNothing = () => {

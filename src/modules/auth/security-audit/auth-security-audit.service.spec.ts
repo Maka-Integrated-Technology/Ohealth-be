@@ -1,4 +1,7 @@
+import { Logger } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
+
+import { requestCorrelationMiddleware } from '../../../common/utils/request-correlation';
 
 import { AuthSecurityAuditService } from './auth-security-audit.service';
 import { AuthSecurityEvent } from './auth-security-event.entity';
@@ -7,6 +10,8 @@ import {
   AuthSecurityEventType,
   AuthSecurityRequestSource,
 } from './auth-security-event.enum';
+
+import type { NextFunction, Request, Response } from 'express';
 
 describe('AuthSecurityAuditService', () => {
   const manager = {
@@ -87,6 +92,30 @@ describe('AuthSecurityAuditService', () => {
     await service.recordAttempt(event);
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
     expect(manager.insert).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs a safe pointer linking an inserted audit ID to the server request ID', async () => {
+    const eventId = '550e8400-e29b-41d4-a716-446655440001';
+    (manager.insert as jest.Mock).mockResolvedValueOnce({
+      identifiers: [{ id: eventId }],
+    });
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    const response = { setHeader: jest.fn() } as unknown as Response;
+    const request = {
+      headers: { ['x-request-id']: 'caller-controlled' },
+    } as unknown as Request;
+    let pending: Promise<void> | undefined;
+    requestCorrelationMiddleware(request, response, (() => {
+      pending = service.recordInTransaction(manager, event);
+    }) as NextFunction);
+    await pending;
+
+    const requestId = (response.setHeader as jest.Mock).mock
+      .calls[0][1] as string;
+    expect(requestId).not.toBe('caller-controlled');
+    expect(JSON.stringify(log.mock.calls)).toContain(eventId);
+    expect(JSON.stringify(log.mock.calls)).toContain(requestId);
+    log.mockRestore();
   });
 
   it('propagates failure instead of silently dropping standalone events', async () => {

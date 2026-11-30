@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
 
 import { AppModule } from './app.module';
+import { requestCorrelationMiddleware } from './common/utils/request-correlation';
 import { LoggingInterceptor } from './middleware/logging.interceptor';
 import { BrowserSessionConfig } from './modules/auth/browser/browser-session.config';
 import { AuthChallengeDeliveryService } from './modules/auth/challenges/auth-challenge-delivery.service';
@@ -18,6 +19,7 @@ import { OPENAPI_API_PREFIX } from './openapi/openapi.constants';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const configService = app.get(ConfigService);
+  app.use(requestCorrelationMiddleware);
 
   // Fail the application startup, not the first user request, when auth
   // security secrets are absent. The delivery key becomes mandatory when
@@ -66,15 +68,9 @@ async function bootstrap() {
   const loggingInterceptor = app.get(LoggingInterceptor);
   app.useGlobalInterceptors(loggingInterceptor);
 
-  const isDev = configService.get<boolean>('isDev');
   const port = configService.get<string>('port');
   const env = configService.get<string>('env');
   const appName = configService.get<string>('app.name');
-
-  if (isDev) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    app.use(require('morgan')('dev'));
-  }
 
   // Get the Winston logger to use after startup
   const logger = app.get(WINSTON_MODULE_NEST_PROVIDER);

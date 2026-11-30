@@ -896,6 +896,9 @@ describe('AuthService', () => {
         payload.code,
       );
       expect(mockEmailService.sendMail).toHaveBeenCalled();
+      expect(
+        JSON.stringify((mockLogger.info as jest.Mock).mock.calls),
+      ).not.toContain('tunde@example.com');
     });
   });
 });

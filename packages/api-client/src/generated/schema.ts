@@ -1898,12 +1898,15 @@ export interface components {
       /** @example /api/auth/login */
       readonly path: string;
       /**
+       * Format: uuid
+       * @description Server-generated request correlation identifier
+       */
+      readonly request_id: string;
+      /**
        * @description Bounded retry delay for retryable failures
        * @example 42
        */
       readonly retry_after_seconds?: number;
-      /** @description Development environments only */
-      readonly stack?: string;
       /** @example 400 */
       readonly status_code: number;
       /**
@@ -1982,12 +1985,15 @@ export interface components {
       /** @example /api/auth/login */
       readonly path: string;
       /**
+       * Format: uuid
+       * @description Server-generated request correlation identifier
+       */
+      readonly request_id: string;
+      /**
        * @description Bounded retry delay for retryable failures
        * @example 42
        */
       readonly retry_after_seconds?: number;
-      /** @description Development environments only */
-      readonly stack?: string;
       /** @example 400 */
       readonly status_code: number;
       /**
@@ -2793,12 +2799,15 @@ export interface components {
       /** @example /api/auth/login */
       readonly path: string;
       /**
+       * Format: uuid
+       * @description Server-generated request correlation identifier
+       */
+      readonly request_id: string;
+      /**
        * @description Bounded retry delay for retryable failures
        * @example 42
        */
       readonly retry_after_seconds?: number;
-      /** @description Development environments only */
-      readonly stack?: string;
       /** @example 400 */
       readonly status_code: number;
       /**

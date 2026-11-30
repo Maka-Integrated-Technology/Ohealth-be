@@ -207,7 +207,13 @@ describe('Public professional details (#144)', () => {
   const detail = (id: string) =>
     server().get(`/api/public/professionals/${id}`);
   const stripVolatile = (body: Record<string, unknown>) => {
-    const { timestamp: _timestamp, path: _path, stack: _stack, ...rest } = body;
+    const {
+      timestamp: _timestamp,
+      path: _path,
+      stack: _stack,
+      request_id: _requestId,
+      ...rest
+    } = body;
     return rest;
   };
 

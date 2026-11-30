@@ -180,6 +180,9 @@ jobs:
       - name: Verify purpose-bound public auth contracts (isolated HTTP e2e)
         run: npx jest --config ./test/jest-e2e.json --runInBand test/auth-challenge-public.e2e-spec.ts
 
+      - name: Verify scoped auth generated-client operation trace (isolated HTTP e2e)
+        run: npx jest --config ./test/jest-e2e.json --runInBand test/auth-operation-trace.e2e-spec.ts
+
       - name: Verify public Google OAuth abuse and completion boundaries (isolated HTTP e2e)
         run: npx jest --config ./test/jest-e2e.json --runInBand test/oauth-google-public.e2e-spec.ts
 

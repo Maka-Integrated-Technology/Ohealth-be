@@ -128,7 +128,13 @@ describe('Public discovery boundary (#141)', () => {
 
   const server = () => request(app.getHttpServer());
   const stripVolatile = (body: Record<string, unknown>) => {
-    const { timestamp: _timestamp, path: _path, stack: _stack, ...rest } = body;
+    const {
+      timestamp: _timestamp,
+      path: _path,
+      stack: _stack,
+      request_id: _requestId,
+      ...rest
+    } = body;
     return rest;
   };
 

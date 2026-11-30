@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
+
+import { currentRequestId } from '../../../common/utils/request-correlation';
 
 import { AuthSecurityEvent } from './auth-security-event.entity';
 import {
@@ -26,6 +28,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 @Injectable()
 export class AuthSecurityAuditService {
+  private readonly logger = new Logger(AuthSecurityAuditService.name);
+
   constructor(private readonly dataSource: DataSource) {}
 
   async recordInTransaction(
@@ -38,7 +42,14 @@ export class AuthSecurityAuditService {
     const entry = this.toSafeEvent(input);
     // Allow an insert error to abort the *same* security transaction.
     // Swallowing it would silently leave unaudited state changes committed.
-    await manager.insert(AuthSecurityEvent, entry);
+    const result = await manager.insert(AuthSecurityEvent, entry);
+    const requestId = currentRequestId();
+    const eventId = result?.identifiers?.[0]?.id;
+    if (requestId && typeof eventId === 'string' && UUID.test(eventId)) {
+      this.logger.log(
+        `Security audit event recorded - EventId: ${eventId} - RequestId: ${requestId}`,
+      );
+    }
   }
 
   /** For failures without a corresponding business-state transaction. */
