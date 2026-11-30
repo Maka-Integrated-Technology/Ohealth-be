@@ -70,6 +70,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<IRequestWithUser>();
     const requestPath = safeRequestPath(request);
     const requestId = requestIdFor(request);
+    const publicDiscovery = requestPath.includes('/public/');
 
     let status: number;
     let message: string | string[];
@@ -146,13 +147,14 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       status = HttpStatus.INTERNAL_SERVER_ERROR;
       message = 'Database operation failed';
       error =
+        !publicDiscovery &&
         typeof dbError.code === 'string' &&
         /^[A-Z0-9_]{1,20}$/.test(dbError.code)
           ? dbError.code
           : 'DATABASE_ERROR';
 
       this.logger.error(
-        `Database Error - Code: ${error} - Path: ${request.method} ${requestPath} - RequestId: ${requestId}`,
+        `Database Error - Code: ${publicDiscovery ? 'DATABASE_ERROR' : error} - Path: ${request.method} ${requestPath} - RequestId: ${requestId}`,
         undefined,
         GlobalExceptionFilter.name,
       );

@@ -3,6 +3,7 @@ import {
   ApiBadRequestResponse,
   ApiNotFoundResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 
 import { Public } from '../../common/decorators/public.decorator';
@@ -26,6 +27,11 @@ export const PublicDiscoveryRoutes = (resource: string): ClassDecorator =>
     Controller(`${PUBLIC_DISCOVERY_ROUTE_NAMESPACE}/${resource}`),
     Public(),
     ApiTags(PUBLIC_DISCOVERY_API_TAG),
+    ApiTooManyRequestsResponse({
+      description:
+        'Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds.',
+      type: ApiErrorResponseDto,
+    }),
   );
 
 /** Documents the shared query-validation failure of a public operation. */

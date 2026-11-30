@@ -10265,6 +10265,15 @@ export interface operations {
           };
         };
       };
+      /** @description Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds. */
+      readonly 429: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
       /** @description Internal server error */
       readonly 500: {
         headers: {
@@ -10321,6 +10330,15 @@ export interface operations {
           readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
         };
       };
+      /** @description Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds. */
+      readonly 429: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
       /** @description Internal server error */
       readonly 500: {
         headers: {
@@ -10356,6 +10374,15 @@ export interface operations {
       };
       /** @description Resource not found. Returned identically for missing, malformed, and non-public resources. */
       readonly 404: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds. */
+      readonly 429: {
         headers: {
           readonly [name: string]: unknown;
         };
@@ -10421,6 +10448,15 @@ export interface operations {
           readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
         };
       };
+      /** @description Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds. */
+      readonly 429: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
       /** @description Internal server error */
       readonly 500: {
         headers: {
@@ -10465,6 +10501,15 @@ export interface operations {
           readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
         };
       };
+      /** @description Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds. */
+      readonly 429: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
       /** @description Internal server error */
       readonly 500: {
         headers: {
@@ -10500,6 +10545,15 @@ export interface operations {
       };
       /** @description Resource not found. Returned identically for missing, malformed, and non-public resources. */
       readonly 404: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds. */
+      readonly 429: {
         headers: {
           readonly [name: string]: unknown;
         };

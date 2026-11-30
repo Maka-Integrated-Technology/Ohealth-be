@@ -1550,7 +1550,8 @@ export type PublicDiscoveryController_getContractRequest = Readonly<{
 export type PublicDiscoveryController_getContractResponse =
   operations['PublicDiscoveryController_getContract']['responses'][200]['content']['application/json'];
 export type PublicDiscoveryController_getContractError =
-  operations['PublicDiscoveryController_getContract']['responses'][500]['content']['application/json'];
+  | operations['PublicDiscoveryController_getContract']['responses'][429]['content']['application/json']
+  | operations['PublicDiscoveryController_getContract']['responses'][500]['content']['application/json'];
 
 export type PublicProfessionalController_findAvailabilityRequest = Readonly<{
   readonly path: NonNullable<
@@ -1566,6 +1567,7 @@ export type PublicProfessionalController_findAvailabilityResponse =
 export type PublicProfessionalController_findAvailabilityError =
   | operations['PublicProfessionalController_findAvailability']['responses'][400]['content']['application/json']
   | operations['PublicProfessionalController_findAvailability']['responses'][404]['content']['application/json']
+  | operations['PublicProfessionalController_findAvailability']['responses'][429]['content']['application/json']
   | operations['PublicProfessionalController_findAvailability']['responses'][500]['content']['application/json'];
 
 export type PublicProfessionalController_findOneRequest = Readonly<{
@@ -1578,6 +1580,7 @@ export type PublicProfessionalController_findOneResponse =
   operations['PublicProfessionalController_findOne']['responses'][200]['content']['application/json'];
 export type PublicProfessionalController_findOneError =
   | operations['PublicProfessionalController_findOne']['responses'][404]['content']['application/json']
+  | operations['PublicProfessionalController_findOne']['responses'][429]['content']['application/json']
   | operations['PublicProfessionalController_findOne']['responses'][500]['content']['application/json'];
 
 export type PublicProfessionalController_listRequest = Readonly<{
@@ -1590,6 +1593,7 @@ export type PublicProfessionalController_listResponse =
   operations['PublicProfessionalController_list']['responses'][200]['content']['application/json'];
 export type PublicProfessionalController_listError =
   | operations['PublicProfessionalController_list']['responses'][400]['content']['application/json']
+  | operations['PublicProfessionalController_list']['responses'][429]['content']['application/json']
   | operations['PublicProfessionalController_list']['responses'][500]['content']['application/json'];
 
 export type PublicSpecialityController_findOneRequest = Readonly<{
@@ -1602,6 +1606,7 @@ export type PublicSpecialityController_findOneResponse =
   operations['PublicSpecialityController_findOne']['responses'][200]['content']['application/json'];
 export type PublicSpecialityController_findOneError =
   | operations['PublicSpecialityController_findOne']['responses'][404]['content']['application/json']
+  | operations['PublicSpecialityController_findOne']['responses'][429]['content']['application/json']
   | operations['PublicSpecialityController_findOne']['responses'][500]['content']['application/json'];
 
 export type PublicSpecialityController_listRequest = Readonly<{
@@ -1614,6 +1619,7 @@ export type PublicSpecialityController_listResponse =
   operations['PublicSpecialityController_list']['responses'][200]['content']['application/json'];
 export type PublicSpecialityController_listError =
   | operations['PublicSpecialityController_list']['responses'][400]['content']['application/json']
+  | operations['PublicSpecialityController_list']['responses'][429]['content']['application/json']
   | operations['PublicSpecialityController_list']['responses'][500]['content']['application/json'];
 
 export type SpecialityController_createRequest = Readonly<{
