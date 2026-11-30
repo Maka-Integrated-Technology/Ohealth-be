@@ -216,14 +216,15 @@ replaces secure storage only after a successful response. A definitive 400/401
 refresh refusal clears access state and the locally held refresh credential.
 
 A refresh that is definitely not dispatched may be retried with the current
-credential. Once dispatch begins, a missing response is ambiguous: the backend
-may have committed rotation even when the consumer did not receive the new
-credential. Never automatically replay the old credential after an ambiguous
-outcome because reuse detection revokes the entire family. Clear authenticated
-state and require a fresh sign-in. On mobile, if a successful response arrives
-but replacement persistence fails, delete the stale stored credential and
-require a fresh sign-in without sending another refresh. This contract has no
-idempotent recovery mechanism for either failure.
+credential. Once dispatch begins, any outcome not explicitly proven to be a
+pre-rotation refusal is unsafe to retry with that credential. This includes a
+missing response and a 5xx response: the backend may commit rotation before a
+later operation or response construction fails. Never automatically replay the
+old credential after such an outcome because reuse detection revokes the entire
+family. Clear authenticated state and require a fresh sign-in. On mobile, if a
+successful response arrives but replacement persistence fails, delete the stale
+stored credential and require a fresh sign-in without sending another refresh.
+This contract has no idempotent recovery mechanism for these failures.
 
 ### Profile, settings, and private photo replacement
 
@@ -250,16 +251,19 @@ idempotent recovery mechanism for either failure.
   `Path=/`, and no `Domain`. Its value never appears in JSON.
 - Treat 403 on browser session operations as an Origin/client-boundary refusal.
   Do not retry from an unapproved origin or weaken credentials/CORS policy.
-- Treat 415 as a request-shape/media-type defect. Bodies, when allowed, are
-  JSON. Browser refresh/logout contain no bearer, refresh body, or query value.
+- Treat 415 as a request-shape/media-type defect. Browser session-operation
+  bodies, when allowed, are JSON; profile-photo upload is the documented
+  multipart exception and must use `FormData` with a runtime-generated boundary.
+  Browser refresh/logout contain no bearer, refresh body, or query value.
 - Restore after reload with one credentialed browser refresh. On success store
   the new access token in memory and fetch `/auth/me`. On definitive refusal,
   clear state and route to the signed-out experience.
-- A failure known to occur before dispatch may retry. If dispatch occurred and
-  no response arrives, do not repeat browser refresh: clear access/context,
-  best-effort browser logout to clear any committed cookie, and require a fresh
-  sign-in. Whether `Set-Cookie` committed is not observable safely enough to
-  replay the old cookie.
+- A failure known to occur before dispatch may retry. After dispatch, a 5xx or
+  missing response is not proven to precede rotation. Do not repeat browser
+  refresh: clear access/context, best-effort browser logout to clear any
+  committed cookie, and require a fresh sign-in. Whether rotation or
+  `Set-Cookie` committed is not observable safely enough to replay the old
+  cookie.
 
 These rules provide the CSRF boundary for refresh custody: an exact allowlisted
 Origin, strict host-only cookie, client header, credential-free request shape,
@@ -277,9 +281,9 @@ refresh-cookie fallback.
   after the replacement credential is durable. If startup finds the marker,
   treat the prior outcome as ambiguous, delete the stored credential, and
   require sign-in without refreshing.
-- Treat a missing response after dispatch as ambiguous. Do not replay the stored
-  credential; clear local auth and require a fresh sign-in because rotation may
-  already have committed.
+- Treat a 5xx or missing response after dispatch as potentially post-rotation.
+  Do not replay the stored credential; clear local auth and require a fresh
+  sign-in because rotation may already have committed.
 - If replacement secure-storage persistence fails after a successful response,
   delete the stale stored credential, clear local auth, and require a fresh
   sign-in without another refresh attempt.
@@ -642,17 +646,16 @@ async function rotateSession() {
     accessToken = response.data.access_token;
     return true;
   } catch (error) {
+    // Dispatch has occurred. A 5xx can follow committed rotation, a transport
+    // result can be ambiguous, and persistence failure leaves the old
+    // credential stale. Clear every such outcome before propagating it.
+    await clearLocalSession();
     if (
-      !(error instanceof ApiClientError) ||
-      error.status === 400 ||
-      error.status === 401
+      error instanceof ApiClientError &&
+      (error.status === 400 || error.status === 401)
     ) {
-      // A transport error after dispatch is ambiguous; persistence failure also
-      // leaves the old credential stale. Neither case may replay it.
-      await clearLocalSession();
       return false;
     }
-    await SecureStore.deleteItemAsync(refreshInFlightKey);
     throw error;
   }
 }
@@ -666,10 +669,10 @@ async function uploadProfilePhoto(file: NativePhoto) {
 
 Call `rotateSession` through one application-wide single-flight owner. Only a
 failure proven to occur before dispatch can reuse the current credential. A
-transport error after dispatch or replacement-persistence failure clears local
-auth and requires fresh sign-in. The nonsecret in-flight marker also prevents a
-crash or restart from replaying a possibly consumed credential. The narrow
-photo assertion adapts OpenAPI's binary field to React Native's
+5xx or transport error after dispatch, or replacement-persistence failure,
+clears local auth and requires fresh sign-in. The nonsecret in-flight marker
+also prevents a crash or restart from replaying a possibly consumed credential.
+The narrow photo assertion adapts OpenAPI's binary field to React Native's
 `{ uri, name, type }` FormData value without changing the generated request,
 media type, field name, or response contract.
 
