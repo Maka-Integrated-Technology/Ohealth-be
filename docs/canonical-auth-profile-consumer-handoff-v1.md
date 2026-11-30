@@ -214,8 +214,16 @@ that result. A consumer commits the replacement refresh credential atomically.
 For browser sessions the user agent commits `Set-Cookie`; for mobile the app
 replaces secure storage only after a successful response. A definitive 400/401
 refresh refusal clears access state and the locally held refresh credential.
-Network failures retain the last committed credential and enter a retry/offline
-state; they are not evidence of revocation.
+
+A refresh that is definitely not dispatched may be retried with the current
+credential. Once dispatch begins, a missing response is ambiguous: the backend
+may have committed rotation even when the consumer did not receive the new
+credential. Never automatically replay the old credential after an ambiguous
+outcome because reuse detection revokes the entire family. Clear authenticated
+state and require a fresh sign-in. On mobile, if a successful response arrives
+but replacement persistence fails, delete the stale stored credential and
+require a fresh sign-in without sending another refresh. This contract has no
+idempotent recovery mechanism for either failure.
 
 ### Profile, settings, and private photo replacement
 
@@ -247,6 +255,11 @@ state; they are not evidence of revocation.
 - Restore after reload with one credentialed browser refresh. On success store
   the new access token in memory and fetch `/auth/me`. On definitive refusal,
   clear state and route to the signed-out experience.
+- A failure known to occur before dispatch may retry. If dispatch occurred and
+  no response arrives, do not repeat browser refresh: clear access/context,
+  best-effort browser logout to clear any committed cookie, and require a fresh
+  sign-in. Whether `Set-Cookie` committed is not observable safely enough to
+  replay the old cookie.
 
 These rules provide the CSRF boundary for refresh custody: an exact allowlisted
 Origin, strict host-only cookie, client header, credential-free request shape,
@@ -258,8 +271,18 @@ refresh-cookie fallback.
 - Receive and send `refresh_token` only through the mobile JSON routes. Store it
   in operating-system secure storage with device-appropriate accessibility.
 - Keep the access token in memory and add it as a bearer token to JWT routes.
-- Serialize refresh, atomically replace secure storage after success, and never
-  overwrite the committed credential after a network-only failure.
+- Serialize refresh and atomically replace secure storage after success. Retry
+  only a failure known to occur before network dispatch.
+- Persist a nonsecret refresh-in-flight marker before dispatch and clear it only
+  after the replacement credential is durable. If startup finds the marker,
+  treat the prior outcome as ambiguous, delete the stored credential, and
+  require sign-in without refreshing.
+- Treat a missing response after dispatch as ambiguous. Do not replay the stored
+  credential; clear local auth and require a fresh sign-in because rotation may
+  already have committed.
+- If replacement secure-storage persistence fails after a successful response,
+  delete the stale stored credential, clear local auth, and require a fresh
+  sign-in without another refresh attempt.
 - On malformed/replayed/expired/revoked refresh refusal, delete secure storage,
   in-memory credentials, cached account context, and authenticated navigation
   state. Server reuse detection revokes the whole family.
@@ -412,6 +435,11 @@ import {
 } from './vendor/ohealth-api-client/dist/index.js';
 
 const transport: ApiTransport = async (request) => {
+  if (request.body !== undefined && request.mediaType !== 'application/json') {
+    throw new TypeError(
+      `Unsupported server transport media type: ${request.mediaType}`,
+    );
+  }
   const response = await fetch(request.url, {
     method: request.method,
     headers: {
@@ -449,20 +477,41 @@ import {
   createApiClient,
   PathsApiAuthBrowserLoginMfaVerifyPostParametersHeaderXOHealthClient,
   type ApiTransport,
+  type ProfilePhotoController_uploadRequest,
 } from './vendor/ohealth-api-client/dist/index.js';
 
 let accessToken: string | undefined;
 const transport: ApiTransport = async (request) => {
+  const headers = new Headers(request.headers);
+  let body: BodyInit | undefined;
+  if (request.body !== undefined) {
+    if (request.mediaType === 'application/json') {
+      headers.set('Content-Type', 'application/json');
+      body = JSON.stringify(request.body);
+    } else if (request.mediaType === 'multipart/form-data') {
+      const file = (request.body as { file?: unknown }).file;
+      if (!(file instanceof Blob)) {
+        throw new TypeError('Profile photo must be a browser File or Blob');
+      }
+      const form = new FormData();
+      form.append(
+        'file',
+        file,
+        file instanceof File ? file.name : 'profile-photo',
+      );
+      body = form;
+      // Do not set Content-Type: fetch supplies the multipart boundary.
+    } else {
+      throw new TypeError(
+        `Unsupported browser media type: ${request.mediaType}`,
+      );
+    }
+  }
   const response = await fetch(request.url, {
     method: request.method,
     credentials: 'include',
-    headers: {
-      ...request.headers,
-      ...(request.body === undefined
-        ? {}
-        : { 'Content-Type': request.mediaType ?? 'application/json' }),
-    },
-    body: request.body === undefined ? undefined : JSON.stringify(request.body),
+    headers,
+    body,
   });
   return { status: response.status, data: await response.json() };
 };
@@ -483,11 +532,20 @@ const refreshed = await client.BrowserSessionController_refresh({
 });
 accessToken = refreshed.data.access_token;
 const me = await client.AuthController_getProfile();
+
+type BrowserPhotoBody = ProfilePhotoController_uploadRequest['body'];
+async function uploadProfilePhoto(file: File) {
+  // OpenAPI `string/binary` becomes a platform binary at this one transport boundary.
+  const body = { file } as unknown as BrowserPhotoBody;
+  return client.ProfilePhotoController_upload({ body });
+}
 ```
 
 The code does not set `Origin` and cannot read the refresh cookie. Production
-code serializes concurrent refresh calls and clears `accessToken` after a
-definitive refusal.
+code serializes concurrent refresh calls. It clears authenticated state after a
+definitive refusal or an ambiguous dispatched request and never automatically
+replays the old cookie. The narrow photo assertion adapts the generated binary
+field to `File`/`Blob`; media type, field name, and response types remain pinned.
 
 ### React Native / Expo
 
@@ -497,20 +555,54 @@ import {
   ApiClientError,
   createApiClient,
   type ApiTransport,
+  type ProfilePhotoController_uploadRequest,
 } from './vendor/ohealth-api-client/dist/index.js';
 
 const refreshKey = 'ohealth.refresh.v1';
+const refreshInFlightKey = 'ohealth.refresh-in-flight.v1';
 let accessToken: string | undefined;
+type NativePhoto = {
+  uri: string;
+  name: string;
+  type: 'image/jpeg' | 'image/png' | 'image/webp';
+};
+const isNativePhoto = (value: unknown): value is NativePhoto =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as NativePhoto).uri === 'string' &&
+  typeof (value as NativePhoto).name === 'string' &&
+  ['image/jpeg', 'image/png', 'image/webp'].includes(
+    (value as NativePhoto).type,
+  );
+
 const transport: ApiTransport = async (request) => {
+  const headers = new Headers(request.headers);
+  let body: BodyInit | undefined;
+  if (request.body !== undefined) {
+    if (request.mediaType === 'application/json') {
+      headers.set('Content-Type', 'application/json');
+      body = JSON.stringify(request.body);
+    } else if (request.mediaType === 'multipart/form-data') {
+      const file = (request.body as { file?: unknown }).file;
+      if (!isNativePhoto(file)) {
+        throw new TypeError(
+          'Profile photo must be a supported native file object',
+        );
+      }
+      const form = new FormData();
+      form.append('file', file as never);
+      body = form;
+      // Do not set Content-Type: React Native supplies the multipart boundary.
+    } else {
+      throw new TypeError(
+        `Unsupported mobile media type: ${request.mediaType}`,
+      );
+    }
+  }
   const response = await fetch(request.url, {
     method: request.method,
-    headers: {
-      ...request.headers,
-      ...(request.body === undefined
-        ? {}
-        : { 'Content-Type': request.mediaType ?? 'application/json' }),
-    },
-    body: request.body === undefined ? undefined : JSON.stringify(request.body),
+    headers,
+    body,
   });
   return { status: response.status, data: await response.json() };
 };
@@ -521,32 +613,65 @@ const client = createApiClient({
     accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
 });
 
+async function clearLocalSession() {
+  accessToken = undefined;
+  try {
+    await SecureStore.deleteItemAsync(refreshKey);
+    await SecureStore.deleteItemAsync(refreshInFlightKey);
+  } catch {
+    // Leave the marker in place when credential deletion is not confirmed.
+  }
+}
+
 async function rotateSession() {
+  if (await SecureStore.getItemAsync(refreshInFlightKey)) {
+    await clearLocalSession();
+    return false;
+  }
   const refresh_token = await SecureStore.getItemAsync(refreshKey);
   if (!refresh_token) return false;
+
+  // This write occurs before dispatch. If it fails, no refresh request is sent.
+  await SecureStore.setItemAsync(refreshInFlightKey, '1');
   try {
     const response = await client.AuthController_refreshToken({
       body: { refresh_token },
     });
     await SecureStore.setItemAsync(refreshKey, response.data.refresh_token);
+    await SecureStore.deleteItemAsync(refreshInFlightKey);
     accessToken = response.data.access_token;
     return true;
   } catch (error) {
     if (
-      error instanceof ApiClientError &&
-      (error.status === 400 || error.status === 401)
+      !(error instanceof ApiClientError) ||
+      error.status === 400 ||
+      error.status === 401
     ) {
-      accessToken = undefined;
-      await SecureStore.deleteItemAsync(refreshKey);
+      // A transport error after dispatch is ambiguous; persistence failure also
+      // leaves the old credential stale. Neither case may replay it.
+      await clearLocalSession();
       return false;
     }
+    await SecureStore.deleteItemAsync(refreshInFlightKey);
     throw error;
   }
 }
+
+type MobilePhotoBody = ProfilePhotoController_uploadRequest['body'];
+async function uploadProfilePhoto(file: NativePhoto) {
+  const body = { file } as unknown as MobilePhotoBody;
+  return client.ProfilePhotoController_upload({ body });
+}
 ```
 
-Call `rotateSession` through one application-wide single-flight owner. Network
-errors are retriable and do not delete the last committed secure-store value.
+Call `rotateSession` through one application-wide single-flight owner. Only a
+failure proven to occur before dispatch can reuse the current credential. A
+transport error after dispatch or replacement-persistence failure clears local
+auth and requires fresh sign-in. The nonsecret in-flight marker also prevents a
+crash or restart from replaying a possibly consumed credential. The narrow
+photo assertion adapts OpenAPI's binary field to React Native's
+`{ uri, name, type }` FormData value without changing the generated request,
+media type, field name, or response contract.
 
 ## Consumer migration issues
 
