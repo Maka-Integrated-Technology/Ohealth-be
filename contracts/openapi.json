@@ -17042,6 +17042,16 @@
             },
             "description": ""
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds."
+          },
           "500": {
             "content": {
               "application/json": {
@@ -17195,6 +17205,16 @@
             },
             "description": "A query parameter failed validation"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds."
+          },
           "500": {
             "content": {
               "application/json": {
@@ -17263,6 +17283,16 @@
               }
             },
             "description": "Resource not found. Returned identically for missing, malformed, and non-public resources."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds."
           },
           "500": {
             "content": {
@@ -17375,6 +17405,16 @@
             },
             "description": "Resource not found. Returned identically for missing, malformed, and non-public resources."
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds."
+          },
           "500": {
             "content": {
               "application/json": {
@@ -17467,6 +17507,16 @@
             },
             "description": "A query parameter failed validation"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds."
+          },
           "500": {
             "content": {
               "application/json": {
@@ -17534,6 +17584,16 @@
               }
             },
             "description": "Resource not found. Returned identically for missing, malformed, and non-public resources."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Shared limit of 60 public discovery reads per client IP per 60 seconds. Retry-After reports the remaining window in seconds."
           },
           "500": {
             "content": {

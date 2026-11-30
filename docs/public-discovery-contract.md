@@ -494,13 +494,68 @@ calendar synchronization are out of scope. The authenticated
 `POST /professionals/me/availabilities` and `POST /professionals/:id/availabilities`
 responses now also report the stored `time_zone`.
 
+## Integrated readiness (Issue #146)
+
+All public discovery GETs share a limit of 60 reads per client IP per 60 seconds.
+The counter is atomic in PostgreSQL using the existing hashed rate-limit bucket
+store. The key contains no raw IP. A read costs one hit whether the resource is
+visible, hidden, missing, or malformed; no account or professional identifier
+enters the key. The socket peer is authoritative unless it matches
+`AUTH_TRUSTED_PROXY_CIDRS`; only then is the first untrusted `X-Forwarded-For`
+hop used. A refused read returns 429, `RateLimit-Limit`,
+`RateLimit-Remaining: 0`, and `Retry-After` without disclosing resource state.
+The guard reads no request body or query text. Its fail-closed dependency is the
+same PostgreSQL rate service and configured pepper used by authentication.
+Each discovery request deletes at most 500 expired buckets in the same
+transaction before consuming its counter. The continuous challenge worker also
+removes up to 20 further 500-row batches per cycle and reports only the
+aggregate removed count. Thus public traffic cleans its own expired
+pseudonymous keys, and the continuous worker deployment finishes cleanup after
+traffic stops without starving delivery work. Neither path logs keys or raw
+client addresses.
+
+The catalogue, directory, details, and availability set `Cache-Control:
+no-store` on successful and rate-limited responses. These responses reflect
+current visibility or occupancy and have no allowed stale-visibility window.
+The invariant discovery contract document alone may be cached publicly for 300
+seconds. No application cache was added.
+
+The new HTTP plus real-PostgreSQL acceptance suite creates 20,000 synthetic
+active professionals, a visible journey professional, and pending, rejected,
+suspended, deactivated, unverified, inactive-profile, and inactive-speciality
+professionals. It checks public field allowlists, private-field denylists,
+identical missing/hidden 404s, query counts, cache and rate headers, bounded
+bucket cleanup, 100 concurrent requests against one atomic budget, and a full
+catalogue-to-availability read. The same suite is a dedicated required hosted-CI
+step with `PG_INTEGRATION_URL`. On PostgreSQL 16 with warm buffers, one example
+`EXPLAIN (ANALYZE, BUFFERS)` run recorded:
+
+| Read                                      | Service reads | Limiter operations | Total statements | Observed plan and time                                                                  |
+| ----------------------------------------- | ------------: | -----------------: | ---------------: | --------------------------------------------------------------------------------------- |
+| Catalogue, selective search               |             1 |                  2 |                5 | sequential scan of the small speciality table; 0.04 ms                                  |
+| Directory, `q=Load`, 50 of 20,000 results |             2 |                  2 |                6 | sequential scans and aggregate; 53.5 ms page, 51.1 ms count; 721 shared hit blocks each |
+| Detail                                    |             2 |                  2 |                6 | primary-key index joins and review aggregate; 0.05 ms + 0.04 ms                         |
+| Availability                              |             2 |                  2 |                6 | primary-key visibility joins, slot index and booking indexes; 0.04 ms + 0.07 ms         |
+
+Limiter operations are the bounded expired-row cleanup and atomic upsert. Total
+statements include those operations plus `BEGIN` and `COMMIT`. Under 100
+concurrent requests from one address, exactly 60 resource reads proceed and 40
+return 429; the suite observes one counter at 100 hits and exactly 460 database
+statements (400 limiter/transaction statements plus 60 visibility reads).
+
+The directory term deliberately matches nearly every professional. Its leading
+wildcard match and exact total require visiting the visible set; a plain B-tree
+index would not improve this plan. The smaller speciality table also does not
+justify an index. No new index or migration is added on this evidence. The
+suite prints safe plan metrics on each run, so a larger production-shaped
+dataset can trigger a targeted index/query decision if the observed cost grows.
+
+Browser and React Native compile fixtures follow the complete journey through
+generated client operations and response types. The contract now documents the
+shared 429 response for every public route.
+
 ## Deferred to later issues
 
-- Rate controls and indexes for the public surface are delivered and verified
-  in #146. Until then the public catalogue and directory rely on their bounded
-  page size and two-query cost, and availability on its bounded range, slot
-  count, and two-statement cost. The directory's name search and
-  non-speciality sorts scan the visible set; #146 owns the index decision.
 - Compatibility aliases are not provided; no existing consumer depends on a
   public discovery route.
 
@@ -523,5 +578,7 @@ PG_INTEGRATION_URL=postgres://postgres:postgres@localhost:5432/ohealth_ci \
   src/database/tests/public-professional-details.integration.spec.ts \
   src/database/tests/professional-availability-time-zone-migration.integration.spec.ts \
   src/database/tests/public-professional-availability.integration.spec.ts
+PG_INTEGRATION_URL=postgres://postgres:postgres@localhost:5432/ohealth_ci \
+  npx jest --runInBand src/database/tests/public-discovery-journey.integration.spec.ts
 npm run contract:check && npm run api-client:test
 ```

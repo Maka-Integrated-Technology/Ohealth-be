@@ -408,6 +408,25 @@ describe('GlobalExceptionFilter', () => {
       ).not.toContain(credential);
     });
 
+    it('does not expose SQLSTATE codes on public discovery failures', () => {
+      mockRequest.url = '/api/public/professionals?secret=private-search';
+      filter.catch(
+        { code: '23505', detail: 'private database detail' },
+        mockArgumentsHost,
+      );
+
+      const body = mockResponse.json.mock.calls[0][0];
+      expect(body.error).toBe('DATABASE_ERROR');
+      expect(JSON.stringify(body)).not.toContain('23505');
+      expect(JSON.stringify(body)).not.toContain('private-search');
+      expect(
+        JSON.stringify((mockLogger.error as jest.Mock).mock.calls),
+      ).not.toContain('23505');
+      expect(
+        JSON.stringify((mockLogger.error as jest.Mock).mock.calls),
+      ).not.toContain('private-search');
+    });
+
     it('should not include stack trace in production mode', () => {
       // Mock process.env for production
       // eslint-disable-next-line no-restricted-syntax

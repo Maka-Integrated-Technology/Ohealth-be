@@ -1,4 +1,4 @@
-import { Get, Param, Query } from '@nestjs/common';
+import { Get, Header, Param, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiParam } from '@nestjs/swagger';
 
 import { PublicSearchQueryDto } from '../public-discovery/dto/public-discovery-query.dto';
@@ -24,6 +24,7 @@ export class PublicSpecialityController {
   constructor(private readonly specialityService: SpecialityService) {}
 
   @Get()
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary: 'List active specialities',
     description:
@@ -38,6 +39,7 @@ export class PublicSpecialityController {
   }
 
   @Get(':id')
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Get one active speciality' })
   @ApiParam({
     name: 'id',

@@ -1,6 +1,7 @@
 import {
   createApiClient,
   PathsApiAuthBrowserLoginMfaVerifyPostParametersHeaderXOHealthClient,
+  PublicProfessionalSortField,
   type ApiTransport,
   type ApiTransportRequest,
 } from '@ohealth/api-client';
@@ -30,6 +31,36 @@ void client.BrowserSessionController_refresh({
       PathsApiAuthBrowserLoginMfaVerifyPostParametersHeaderXOHealthClient.browser,
   },
 });
+
+// A web caller follows the public journey using only generated operations and
+// response types. Empty pages end the journey without inventing an identifier.
+async function browsePublicDiscovery(from: string, to: string) {
+  const catalogue = await client.PublicSpecialityController_list({
+    query: { limit: 20 },
+  });
+  const speciality = catalogue.data.items[0];
+  if (!speciality) return;
+  const directory = await client.PublicProfessionalController_list({
+    query: {
+      speciality_id: speciality.id,
+      sort: PublicProfessionalSortField.rating,
+      limit: 20,
+    },
+  });
+  const professional = directory.data.items[0];
+  if (!professional) return;
+  const detail = await client.PublicProfessionalController_findOne({
+    path: { id: professional.id },
+  });
+  const availability =
+    await client.PublicProfessionalController_findAvailability({
+      path: { id: detail.data.id },
+      query: { from, to },
+    });
+  return availability.data.days.flatMap((day) => day.slots);
+}
+
+void browsePublicDiscovery('2031-03-10', '2031-03-16');
 void client.BrowserSessionController_completeGoogle({
   headerParameters: {
     'X-OHealth-Client':

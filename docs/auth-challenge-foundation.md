@@ -19,6 +19,10 @@ and independent security/deployment review are complete.
   failure rolls back consumption. Invalid guesses commit their attempt count.
 - `auth_rate_limit_buckets` stores atomic shared PostgreSQL counters keyed by
   HMAC fingerprints, not raw email/IP values. Database failures fail closed.
+  Public discovery requests prune one bounded 500-row expired batch before
+  consuming a counter. Each continuous worker cycle removes up to 20 further
+  500-row batches so pseudonymous keys do not become permanent records after
+  traffic stops and cleanup cannot starve delivery work.
 - `queueInTransaction` creates the challenge and AES-256-GCM encrypted recovery
   envelope in the caller's transaction. Envelopes contain recoverable encrypted
   codes, never plaintext passwords/codes or recipient addresses. Recipient data
@@ -101,10 +105,11 @@ metrics to `auth_challenge_worker_heartbeat` under `id = 'delivery'`:
 | Expired processing leases          | Zero                       |
 
 The worker logs aggregate accepted/retried/discarded/pending counts, expired
-leases and oldest pending age. It emits a backlog warning when pending age is
-at least 120 seconds or any processing lease has expired. Infrastructure must
-collect these signals and alert; the example does not provision alert delivery.
-Slow provider batches can age the heartbeat and intentionally fail readiness.
+leases, oldest pending age, and the number of expired rate buckets pruned. It
+emits a backlog warning when pending age is at least 120 seconds or any
+processing lease has expired. Infrastructure must collect these signals and
+alert; the example does not provision alert delivery. Slow provider batches can
+age the heartbeat and intentionally fail readiness.
 
 The health file defaults to `/tmp/ohealth-challenge-worker-heartbeat`; it is
 updated only after a successful continuous database cycle with healthy backlog.
@@ -156,10 +161,12 @@ migrations or erase audit evidence as part of a routine application rollback.
 
 Keep the old encryption key and pepper until dependent challenges expire or
 are deliberately invalidated. Premature rotation makes pending envelopes
-undecryptable or challenge proofs unverifiable. Review retention/deletion for
-expired challenges, rate-limit buckets and terminal delivery metadata before
-production; terminal envelope erasure is implemented, scheduled metadata cleanup
-is not. Do not claim cleanup automation that has not been deployed.
+undecryptable or challenge proofs unverifiable. Expired rate-limit buckets are
+removed in bounded transactions by public discovery traffic and the continuous
+worker. Review retention/deletion for expired challenges and terminal delivery
+metadata before production; terminal envelope erasure is implemented, while
+scheduled cleanup for those other records is not. Do not claim broader cleanup
+automation that has not been deployed.
 
 ## Evidence and remaining release gates
 

@@ -31,6 +31,7 @@ export class PublicProfessionalController {
   ) {}
 
   @Get()
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary: 'Search the directory of approved professionals',
     description:
@@ -45,6 +46,7 @@ export class PublicProfessionalController {
   }
 
   @Get(':id')
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary: 'Get the public profile of one approved professional',
     description:

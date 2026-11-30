@@ -29,6 +29,61 @@ export class AuthRateLimitService {
     );
   }
 
+  consumeWithCleanup(
+    scope: string,
+    key: string,
+    limit: number,
+    windowSeconds: number,
+    cleanupBatchSize = 500,
+  ): Promise<IRateLimitResult> {
+    return this.dataSource.transaction(async (manager) => {
+      await this.pruneExpiredInTransaction(manager, cleanupBatchSize);
+      return this.consumeInTransaction(
+        manager,
+        scope,
+        key,
+        limit,
+        windowSeconds,
+      );
+    });
+  }
+
+  pruneExpired(batchSize = 500): Promise<number> {
+    return this.dataSource.transaction((manager) =>
+      this.pruneExpiredInTransaction(manager, batchSize),
+    );
+  }
+
+  async pruneExpiredInTransaction(
+    manager: EntityManager,
+    batchSize = 500,
+  ): Promise<number> {
+    if (!manager.queryRunner?.isTransactionActive) {
+      throw new Error('Rate limit cleanup requires an active transaction.');
+    }
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 500) {
+      throw new Error(
+        'Rate limit cleanup batch size must be between 1 and 500.',
+      );
+    }
+    const rows: Array<{ removed_count: number }> = await manager.query(
+      `WITH expired AS (
+         SELECT key_hash FROM auth_rate_limit_buckets
+         WHERE window_ends_at <= now()
+         ORDER BY window_ends_at, key_hash
+         LIMIT $1
+         FOR UPDATE SKIP LOCKED
+       ), removed AS (
+         DELETE FROM auth_rate_limit_buckets bucket USING expired
+         WHERE bucket.key_hash = expired.key_hash
+         RETURNING 1
+       )
+       SELECT count(*)::int AS removed_count FROM removed`,
+      [batchSize],
+    );
+    return Number(rows[0]?.removed_count ?? 0);
+  }
+
   async consumeInTransaction(
     manager: EntityManager,
     scope: string,
