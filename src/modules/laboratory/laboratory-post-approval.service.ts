@@ -11,20 +11,23 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import * as bcrypt from 'bcrypt';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { DataSource, QueryFailedError, Repository } from 'typeorm';
 import { Logger } from 'winston';
 
 import { EmailTemplateID } from '../../constants/email-constants';
 import * as sysMsg from '../../constants/system.messages';
+import { PasswordCredentialsService } from '../auth/password-policy/password-credentials.service';
 import { EmailService } from '../email/email.service';
-import { OrganizationAdmin } from '../organization/entities/organization-admin.entity';
+import { OrganizationMembership } from '../organization/entities/organization-membership.entity';
 import { Organization } from '../organization/entities/organization.entity';
+import { OrganizationMembershipRole } from '../organization/enums/organization-membership-role.enum';
+import { OrganizationMembershipStatus } from '../organization/enums/organization-membership-status.enum';
 import { OrganizationType } from '../organization/enums/organization-type.enum';
 import { OrganizationVerificationStatus } from '../organization/enums/organization-verification-status.enum';
+import { findAdministrativeOrganization } from '../organization/organization-membership-access';
 import { User } from '../user/entities/user.entity';
-import { UserRole } from '../user/enums/user-role.enum';
+import { AccountStatus } from '../user/enums/account-status.enum';
 
 import {
   AcceptLaboratoryStaffInvitationDto,
@@ -54,38 +57,40 @@ const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 @Injectable()
 export class LaboratoryPostApprovalService {
   private readonly logger: Logger;
-  private readonly saltRounds: number;
 
   constructor(
     @InjectRepository(Organization)
     private readonly organizationRepository: Repository<Organization>,
-    @InjectRepository(OrganizationAdmin)
-    private readonly administratorRepository: Repository<OrganizationAdmin>,
     @InjectRepository(LaboratoryOperatingHour)
     private readonly operatingHourRepository: Repository<LaboratoryOperatingHour>,
     @InjectRepository(LaboratoryTest)
     private readonly laboratoryTestRepository: Repository<LaboratoryTest>,
     @InjectRepository(LaboratoryStaff)
     private readonly laboratoryStaffRepository: Repository<LaboratoryStaff>,
+    @InjectRepository(OrganizationMembership)
+    private readonly membershipRepository: Repository<OrganizationMembership>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly dataSource: DataSource,
     private readonly configService: ConfigService,
     private readonly emailService: EmailService,
+    private readonly passwordCredentials: PasswordCredentialsService,
     @Inject(WINSTON_MODULE_PROVIDER) baseLogger: Logger,
   ) {
     this.logger = baseLogger.child({
       context: LaboratoryPostApprovalService.name,
     });
-    this.saltRounds = Number(this.configService.get<string>('HASH_SALT', '10'));
   }
 
   async setOperatingHours(
     userId: string,
+    organizationId: string,
     dto: SetLaboratoryOperatingHoursDto,
   ): Promise<LaboratoryOperatingHourResponseDto[]> {
-    const organization =
-      await this.findApprovedLaboratoryForAdministrator(userId);
+    const organization = await this.findApprovedLaboratoryForAdministrator(
+      userId,
+      organizationId,
+    );
     this.assertOperatingHours(dto.hours);
 
     const saved = await this.dataSource.transaction(async (manager) => {
@@ -129,9 +134,12 @@ export class LaboratoryPostApprovalService {
 
   async listOperatingHours(
     userId: string,
+    organizationId: string,
   ): Promise<LaboratoryOperatingHourResponseDto[]> {
-    const organization =
-      await this.findApprovedLaboratoryForAdministrator(userId);
+    const organization = await this.findApprovedLaboratoryForAdministrator(
+      userId,
+      organizationId,
+    );
     const hours = await this.operatingHourRepository.find({
       where: { organization_id: organization.id },
     });
@@ -142,10 +150,13 @@ export class LaboratoryPostApprovalService {
 
   async createTest(
     userId: string,
+    organizationId: string,
     dto: CreateLaboratoryTestDto,
   ): Promise<LaboratoryTestResponseDto> {
-    const organization =
-      await this.findApprovedLaboratoryForAdministrator(userId);
+    const organization = await this.findApprovedLaboratoryForAdministrator(
+      userId,
+      organizationId,
+    );
     const name = this.normalizeDisplayValue(dto.name);
     if (!name) {
       throw new BadRequestException(sysMsg.LABORATORY_TEST_NAME_REQUIRED);
@@ -179,9 +190,14 @@ export class LaboratoryPostApprovalService {
     }
   }
 
-  async listTests(userId: string): Promise<LaboratoryTestResponseDto[]> {
-    const organization =
-      await this.findApprovedLaboratoryForAdministrator(userId);
+  async listTests(
+    userId: string,
+    organizationId: string,
+  ): Promise<LaboratoryTestResponseDto[]> {
+    const organization = await this.findApprovedLaboratoryForAdministrator(
+      userId,
+      organizationId,
+    );
     const tests = await this.laboratoryTestRepository.find({
       where: { organization_id: organization.id },
       order: { name: 'ASC' },
@@ -191,6 +207,7 @@ export class LaboratoryPostApprovalService {
 
   async updateTest(
     userId: string,
+    organizationId: string,
     testId: string,
     dto: UpdateLaboratoryTestDto,
   ): Promise<LaboratoryTestResponseDto> {
@@ -203,8 +220,10 @@ export class LaboratoryPostApprovalService {
       throw new BadRequestException(sysMsg.LABORATORY_TEST_UPDATE_REQUIRED);
     }
 
-    const organization =
-      await this.findApprovedLaboratoryForAdministrator(userId);
+    const organization = await this.findApprovedLaboratoryForAdministrator(
+      userId,
+      organizationId,
+    );
     const test = await this.laboratoryTestRepository.findOne({
       where: { id: testId, organization_id: organization.id },
     });
@@ -247,10 +266,13 @@ export class LaboratoryPostApprovalService {
 
   async inviteStaff(
     userId: string,
+    organizationId: string,
     dto: InviteLaboratoryStaffDto,
   ): Promise<InviteLaboratoryStaffResponseDto> {
-    const organization =
-      await this.findApprovedLaboratoryForAdministrator(userId);
+    const organization = await this.findApprovedLaboratoryForAdministrator(
+      userId,
+      organizationId,
+    );
     const email = dto.email.trim().toLowerCase();
     const fullName = this.normalizeDisplayValue(dto.full_name);
     if (!fullName) {
@@ -305,9 +327,14 @@ export class LaboratoryPostApprovalService {
     };
   }
 
-  async listStaff(userId: string): Promise<LaboratoryStaffResponseDto[]> {
-    const organization =
-      await this.findApprovedLaboratoryForAdministrator(userId);
+  async listStaff(
+    userId: string,
+    organizationId: string,
+  ): Promise<LaboratoryStaffResponseDto[]> {
+    const organization = await this.findApprovedLaboratoryForAdministrator(
+      userId,
+      organizationId,
+    );
     const staff = await this.laboratoryStaffRepository.find({
       where: { organization_id: organization.id },
       order: { full_name: 'ASC' },
@@ -323,7 +350,9 @@ export class LaboratoryPostApprovalService {
       where: { invitation_token_hash: tokenHash },
     });
     this.assertUsableInvitation(initial);
-    const hashedPassword = await bcrypt.hash(dto.password, this.saltRounds);
+    const hashedPassword = await this.passwordCredentials.hashNewPassword(
+      dto.password,
+    );
 
     let saved: LaboratoryStaff;
     try {
@@ -333,6 +362,7 @@ export class LaboratoryPostApprovalService {
         );
         const staff = manager.withRepository(this.laboratoryStaffRepository);
         const users = manager.withRepository(this.userRepository);
+        const memberships = manager.withRepository(this.membershipRepository);
         const invitation = await staff.findOne({
           where: { invitation_token_hash: tokenHash },
           lock: { mode: 'pessimistic_write' },
@@ -358,9 +388,22 @@ export class LaboratoryPostApprovalService {
             last_name: lastName,
             middle_name: middleName,
             phone: dto.phone?.trim() || null,
-            role: [UserRole.LAB_STAFF],
             is_active: true,
             is_verified: true,
+            account_status: AccountStatus.ACTIVE,
+            email_verified_at: new Date(),
+          }),
+        );
+
+        await memberships.save(
+          memberships.create({
+            organization_id: invitation!.organization_id,
+            user_id: user.id,
+            role: OrganizationMembershipRole.MEMBER,
+            status: OrganizationMembershipStatus.ACTIVE,
+            permission_overrides: [],
+            invited_by_user_id: invitation!.invited_by_user_id,
+            joined_at: new Date(),
           }),
         );
 
@@ -386,12 +429,13 @@ export class LaboratoryPostApprovalService {
 
   private async findApprovedLaboratoryForAdministrator(
     userId: string,
+    organizationId: string,
   ): Promise<Organization> {
-    const administrator = await this.administratorRepository.findOne({
-      where: { user_id: userId },
-      relations: { organization: true },
-    });
-    const organization = administrator?.organization;
+    const organization = await findAdministrativeOrganization(
+      this.membershipRepository,
+      userId,
+      organizationId,
+    );
     this.assertApprovedLaboratory(organization);
     return organization!;
   }

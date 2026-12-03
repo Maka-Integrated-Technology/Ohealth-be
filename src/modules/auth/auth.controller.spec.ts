@@ -1,12 +1,14 @@
-import { HttpStatus } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
+import { IS_PUBLIC_KEY } from '../../common/decorators/public.decorator';
 import { IRequestWithUser } from '../../common/types';
 import * as sysMsg from '../../constants/system.messages';
-import { UserRole } from '../user/enums/user-role.enum';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { AuthAbuseGuard } from './challenges/auth-abuse.guard';
+import { AuthRateLimitService } from './challenges/auth-rate-limit.service';
+import { SignupIntent } from './enums/signup-intent.enum';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -14,14 +16,15 @@ describe('AuthController', () => {
 
   const mockAuthService = {
     signup: jest.fn(),
+    getRegistrationBootstrap: jest.fn(),
     login: jest.fn(),
-    googleLogin: jest.fn(),
+    verifyLogin: jest.fn(),
+    resendLogin: jest.fn(),
     refreshToken: jest.fn(),
     forgotPassword: jest.fn(),
     resetPassword: jest.fn(),
     verifySignup: jest.fn(),
     resendVerification: jest.fn(),
-    activateUserAccount: jest.fn(),
     getProfile: jest.fn(),
     logout: jest.fn(),
   };
@@ -33,6 +36,20 @@ describe('AuthController', () => {
         {
           provide: AuthService,
           useValue: mockAuthService,
+        },
+        {
+          provide: AuthAbuseGuard,
+          useValue: { canActivate: jest.fn().mockResolvedValue(true) },
+        },
+        {
+          provide: AuthRateLimitService,
+          useValue: {
+            consume: jest.fn().mockResolvedValue({
+              allowed: true,
+              hits: 1,
+              retryAfterSeconds: 0,
+            }),
+          },
         },
       ],
     }).compile();
@@ -46,35 +63,43 @@ describe('AuthController', () => {
     expect(controller).toBeDefined();
   });
 
+  it('returns public registration metadata without session context', () => {
+    expect(
+      Reflect.getMetadata(
+        IS_PUBLIC_KEY,
+        AuthController.prototype.getRegistrationBootstrap,
+      ),
+    ).toBe(true);
+    const expected = {
+      intents: [{ intent: SignupIntent.PATIENT, label: 'Patient' }],
+      terms: { document_type: 'terms_of_service', version: 'terms-v1' },
+      privacy: { document_type: 'privacy_policy', version: 'privacy-v1' },
+    };
+    mockAuthService.getRegistrationBootstrap.mockReturnValue(expected);
+    expect(controller.getRegistrationBootstrap()).toEqual(expected);
+    expect(mockAuthService.getRegistrationBootstrap).toHaveBeenCalledTimes(1);
+  });
+
   it('should call signup on auth service', async () => {
     const payload = {
       first_name: 'Grace',
       last_name: 'Okeke',
       email: 'grace@example.com',
-      password: 'Password123',
-      role: [UserRole.PATIENT],
+      password: 'a memorable patient passphrase',
+      intent: SignupIntent.PATIENT,
+      accepted_terms_version: 'terms-v1',
+      accepted_privacy_version: 'privacy-v1',
     };
     const expected = { message: sysMsg.ACCOUNT_CREATED };
     mockAuthService.signup.mockResolvedValue(expected);
 
     const result = await controller.signup(payload);
 
-    expect(authService.signup).toHaveBeenCalledWith(payload);
-    expect(result).toEqual(expected);
-  });
-
-  it('should return status and message on account activation', async () => {
-    mockAuthService.activateUserAccount.mockResolvedValue(
-      sysMsg.USER_ACTIVATED,
-    );
-
-    const result = await controller.activateAccount('user-id-1');
-
-    expect(authService.activateUserAccount).toHaveBeenCalledWith('user-id-1');
-    expect(result).toEqual({
-      status: HttpStatus.OK,
-      message: sysMsg.USER_ACTIVATED,
+    expect(authService.signup).toHaveBeenCalledWith(payload, undefined, {
+      ipAddress: undefined,
+      userAgent: undefined,
     });
+    expect(result).toEqual(expected);
   });
 
   it('should return profile for authenticated request', async () => {
@@ -83,7 +108,7 @@ describe('AuthController', () => {
         id: 'user-id-1',
         userId: 'user-id-1',
         email: 'tunde@example.com',
-        roles: ['PATIENT'],
+        sessionId: 'session-id-1',
       },
     } as IRequestWithUser;
     const expected = {
@@ -101,7 +126,10 @@ describe('AuthController', () => {
   });
 
   it('should verify signup code', async () => {
-    const payload = { email: 'user@example.com', code: '123456' };
+    const payload = {
+      challenge_id: 'f64031c5-70e4-4b37-a92c-f193e59a6621',
+      code: '123456',
+    };
     const expected = { message: sysMsg.ACCOUNT_VERIFIED };
     mockAuthService.verifySignup.mockResolvedValue(expected);
 
@@ -111,8 +139,30 @@ describe('AuthController', () => {
     expect(result).toEqual(expected);
   });
 
+  it('routes login-code verification and resend to the auth service', async () => {
+    const verification = {
+      challenge_id: 'f64031c5-70e4-4b37-a92c-f193e59a6621',
+      code: '123456',
+    };
+    const resend = { challenge_id: verification.challenge_id };
+    mockAuthService.verifyLogin.mockResolvedValue({
+      access_token: 'access-token',
+    });
+    mockAuthService.resendLogin.mockResolvedValue({
+      message: 'Verification code queued',
+    });
+
+    await controller.verifyLogin(verification);
+    await controller.resendLogin(resend);
+
+    expect(authService.verifyLogin).toHaveBeenCalledWith(verification);
+    expect(authService.resendLogin).toHaveBeenCalledWith(resend);
+  });
+
   it('should call resendVerification on auth service', async () => {
-    const payload = { email: 'user@example.com' };
+    const payload = {
+      challenge_id: 'f64031c5-70e4-4b37-a92c-f193e59a6621',
+    };
     const expected = { message: sysMsg.VERIFICATION_CODE_SENT };
     mockAuthService.resendVerification.mockResolvedValue(expected);
 

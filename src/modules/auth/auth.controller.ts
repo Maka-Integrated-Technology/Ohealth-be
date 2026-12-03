@@ -3,27 +3,46 @@ import {
   Controller,
   HttpCode,
   HttpStatus,
-  Param,
+  Header,
   Patch,
   Post,
   Get,
   UseGuards,
   Req,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBadRequestResponse,
+  ApiForbiddenResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Request } from 'express';
 
 import { Public } from '../../common/decorators/public.decorator';
 import { IAuthUser, IRequestWithUser } from '../../common/types';
+import * as sysMsg from '../../constants/system.messages';
+import { UpdatePatientPersonalProfileDto } from '../patient/personal-profile/patient-personal-profile.dto';
+import { UpdateProfessionalPersonalProfileDto } from '../professional/personal-profile/professional-personal-profile.dto';
 
 import { AuthService } from './auth.service';
+import { AuthAbuseGuard } from './challenges/auth-abuse.guard';
+import { AuthChallengeTransport } from './challenges/auth-challenge.entity';
+import {
+  RegisterAccountDto,
+  RegistrationBootstrapDto,
+  ResendAuthChallengeDto,
+  VerifyAuthChallengeDto,
+  AuthChallengeErrorResponseDto,
+} from './contracts';
 import { CurrentUser } from './decorators/current-user.decorator';
 import {
-  ActivateAccountDocs,
   ForgotPasswordDocs,
   ChangePasswordDocs,
   GetProfileDocs,
-  GoogleLoginDocs,
   LoginDocs,
+  ResendLoginDocs,
   LogoutDocs,
   RefreshTokenDocs,
   ResendVerificationDocs,
@@ -31,20 +50,24 @@ import {
   SignupDocs,
   UpdateProfileDocs,
   VerifySignupDocs,
+  VerifyLoginDocs,
 } from './docs';
 import {
-  AuthDto,
+  AuthMeResponseDto,
+  LogoutResponseDto,
+  LoginResponseDto,
+} from './dto/auth-response.dto';
+import {
   ChangePasswordDto,
   ForgotPasswordDto,
   LogoutDto,
   RefreshTokenDto,
-  ResendVerificationDto,
   ResetPasswordDto,
-  GoogleLoginDto,
-  UpdateProfileDto,
   VerifySignupDto,
 } from './dto/auth.dto';
 import { LoginDto } from './dto/login.dto';
+import { VerifyMfaLoginDto } from './dto/mfa.dto';
+import { RevokeOwnedSessionDto, SessionMetadataDto } from './dto/session.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 @ApiTags('Authentication')
@@ -52,28 +75,70 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @Public()
+  @Get('registration/bootstrap')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary:
+      'Get current self-service registration and legal-document metadata',
+  })
+  @ApiOkResponse({ type: RegistrationBootstrapDto })
+  getRegistrationBootstrap(): RegistrationBootstrapDto {
+    return this.authService.getRegistrationBootstrap();
+  }
+
   @SignupDocs()
   @Public()
   @HttpCode(HttpStatus.CREATED)
   @Post('signup')
-  signup(@Body() signupDto: AuthDto) {
-    return this.authService.signup(signupDto);
+  @UseGuards(AuthAbuseGuard)
+  signup(@Body() signupDto: RegisterAccountDto, @Req() request?: Request) {
+    return this.authService.signup(signupDto, request?.get('idempotency-key'), {
+      ipAddress: request?.ip,
+      userAgent: request?.get('user-agent'),
+    });
   }
 
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @LoginDocs()
+  @UseGuards(AuthAbuseGuard)
   login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);
   }
 
   @Public()
-  @Post('google-login')
+  @Post('login/verify')
   @HttpCode(HttpStatus.OK)
-  @GoogleLoginDocs()
-  googleLogin(@Body() googleLoginDto: GoogleLoginDto) {
-    return this.authService.googleLogin(googleLoginDto.token);
+  @VerifyLoginDocs()
+  @UseGuards(AuthAbuseGuard)
+  verifyLogin(@Body() payload: VerifyAuthChallengeDto) {
+    return this.authService.verifyLogin(payload);
+  }
+
+  @Public()
+  @Post('login/mfa/verify')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(AuthAbuseGuard)
+  @ApiOperation({ summary: 'Verify MFA and issue the pending login session' })
+  @ApiOkResponse({ type: LoginResponseDto })
+  @ApiBadRequestResponse({ type: AuthChallengeErrorResponseDto })
+  verifyMfaLogin(@Body() payload: VerifyMfaLoginDto) {
+    return this.authService.verifyMfaLogin(
+      payload,
+      AuthChallengeTransport.MOBILE,
+    );
+  }
+
+  @Public()
+  @Post('login/resend')
+  @HttpCode(HttpStatus.OK)
+  @ResendLoginDocs()
+  @UseGuards(AuthAbuseGuard)
+  resendLogin(@Body() payload: ResendAuthChallengeDto) {
+    return this.authService.resendLogin(payload);
   }
 
   @RefreshTokenDocs()
@@ -87,13 +152,25 @@ export class AuthController {
   @ForgotPasswordDocs()
   @Public()
   @Post('forgot-password')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @UseGuards(AuthAbuseGuard)
   forgotPassword(@Body() payload: ForgotPasswordDto) {
     return this.authService.forgotPassword(payload);
+  }
+
+  @Public()
+  @Post('forgot-password/resend')
+  @HttpCode(HttpStatus.OK)
+  @ResendVerificationDocs()
+  @UseGuards(AuthAbuseGuard)
+  resendRecovery(@Body() payload: ResendAuthChallengeDto) {
+    return this.authService.resendRecovery(payload);
   }
 
   @ResetPasswordDocs()
   @Public()
   @Post('reset-password')
+  @UseGuards(AuthAbuseGuard)
   resetPassword(@Body() payload: ResetPasswordDto) {
     return this.authService.resetPassword(payload);
   }
@@ -102,6 +179,7 @@ export class AuthController {
   @Public()
   @Post('verify')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthAbuseGuard)
   verifySignup(@Body() payload: VerifySignupDto) {
     return this.authService.verifySignup(payload);
   }
@@ -110,20 +188,9 @@ export class AuthController {
   @Public()
   @Post('verify/resend')
   @HttpCode(HttpStatus.OK)
-  resendVerification(@Body() payload: ResendVerificationDto) {
+  @UseGuards(AuthAbuseGuard)
+  resendVerification(@Body() payload: ResendAuthChallengeDto) {
     return this.authService.resendVerification(payload);
-  }
-
-  @Public()
-  @Patch('users/:user_id/activate')
-  @HttpCode(HttpStatus.OK)
-  @ActivateAccountDocs()
-  async activateAccount(@Param('user_id') userId: string) {
-    const message = await this.authService.activateUserAccount(userId);
-    return {
-      status: HttpStatus.OK,
-      message,
-    };
   }
 
   @GetProfileDocs()
@@ -140,9 +207,25 @@ export class AuthController {
   @Patch('me')
   async updateProfile(
     @Req() req: IRequestWithUser,
-    @Body() updateProfileDto: UpdateProfileDto,
+    @Body() updateProfileDto: UpdatePatientPersonalProfileDto,
   ) {
     return this.authService.updateProfile(req, updateProfileDto);
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Update authenticated healthcare-professional basic profile',
+  })
+  @ApiOkResponse({ type: AuthMeResponseDto })
+  @ApiForbiddenResponse({ description: 'Active professional persona required' })
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Patch('me/professional-profile')
+  async updateProfessionalProfile(
+    @Req() req: IRequestWithUser,
+    @Body() dto: UpdateProfessionalPersonalProfileDto,
+  ) {
+    return this.authService.updateProfessionalProfile(req, dto);
   }
 
   @ChangePasswordDocs()
@@ -162,6 +245,37 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @LogoutDocs()
   async logout(@CurrentUser() user: IAuthUser, @Body() logoutDto: LogoutDto) {
-    return this.authService.logout(user.id, logoutDto);
+    return this.authService.logout(user.id, logoutDto, user.sessionId);
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List active sessions owned by the caller' })
+  @ApiOkResponse({ type: SessionMetadataDto, isArray: true })
+  @Get('sessions')
+  @HttpCode(HttpStatus.OK)
+  listSessions(@CurrentUser() user: IAuthUser): Promise<SessionMetadataDto[]> {
+    return this.authService.listSessions(user.id);
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Revoke a session owned by the caller' })
+  @ApiOkResponse({ type: LogoutResponseDto })
+  @Post('sessions/revoke')
+  @HttpCode(HttpStatus.OK)
+  async revokeSession(
+    @CurrentUser() user: IAuthUser,
+    @Body() dto: RevokeOwnedSessionDto,
+  ) {
+    await this.authService.logout(user.id, dto);
+    return { message: sysMsg.LOGOUT_SUCCESS };
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Revoke all sessions owned by the caller' })
+  @ApiOkResponse({ type: LogoutResponseDto })
+  @Post('sessions/revoke-all')
+  @HttpCode(HttpStatus.OK)
+  revokeAllSessions(@CurrentUser() user: IAuthUser) {
+    return this.authService.revokeAllSessions(user.id);
   }
 }

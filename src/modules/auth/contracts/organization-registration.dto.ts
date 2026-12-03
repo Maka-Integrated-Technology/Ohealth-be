@@ -1,33 +1,26 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEmail,
-  IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
 
-import { OrganizationType } from '../../organization/enums/organization-type.enum';
-
 export class OrganizationRegistrationDto {
-  @ApiProperty({ enum: OrganizationType })
-  @IsEnum(OrganizationType)
-  organization_type: OrganizationType;
-
-  @ApiProperty({ example: 'OHealth Medical Centre' })
+  @ApiProperty({ example: 'Example Organization', maxLength: 160 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(160)
   name: string;
 
-  @ApiProperty({ example: 'RC-123456' })
+  @ApiProperty({ example: 'EXAMPLE-001', maxLength: 100 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   registration_number: string;
 
-  @ApiProperty({ example: '12 Adeola Odeku Street, Lagos' })
+  @ApiProperty({ example: 'Example location', maxLength: 500 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)
@@ -37,7 +30,7 @@ export class OrganizationRegistrationDto {
   @IsEmail()
   contact_email: string;
 
-  @ApiPropertyOptional({ example: '+2348012345678' })
+  @ApiPropertyOptional({ example: '+10000000000' })
   @IsOptional()
   @IsString()
   @MaxLength(32)

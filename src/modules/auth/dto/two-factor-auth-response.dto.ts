@@ -1,17 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class EnableTwoFactorAuthDataDto {
-  @ApiProperty({ example: 'JBSWY3DPEHPK3PXP' })
+  @ApiProperty({
+    description: 'Enrollment secret; returned once and must be protected.',
+  })
   secret: string;
 
-  @ApiProperty({
-    example: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...',
-  })
+  @ApiProperty({})
   qrCodeUrl: string;
 
-  @ApiProperty({
-    example: ['A1B2C3D4', 'E5F6G7H8'],
-    type: [String],
-  })
-  backupCodes: string[];
+  @ApiProperty({ example: 600 })
+  expires_in_seconds: number;
 }

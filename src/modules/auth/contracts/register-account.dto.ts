@@ -1,65 +1,77 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  IsDefined,
   IsEmail,
   IsEnum,
   IsNotEmpty,
   IsString,
   MaxLength,
-  MinLength,
-  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
 import { SignupIntent } from '../enums/signup-intent.enum';
+import { isSecurePassword } from '../password-policy/is-secure-password.decorator';
+import { PASSWORD_MIN_LENGTH } from '../password-policy/password-policy';
 
+import { isSignupOrganizationDetails } from './is-signup-organization-details.decorator';
 import { OrganizationRegistrationDto } from './organization-registration.dto';
 
 export class RegisterAccountDto {
-  @ApiProperty({ example: 'Ada' })
+  @ApiProperty({ example: 'Example', maxLength: 100 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   first_name: string;
 
-  @ApiProperty({ example: 'Okafor' })
+  @ApiProperty({ example: 'Person', maxLength: 100 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   last_name: string;
 
-  @ApiProperty({ format: 'email', example: 'ada@example.com' })
+  @ApiProperty({ format: 'email', example: 'person@example.com' })
   @IsEmail()
   email: string;
 
-  @ApiProperty({ format: 'password', minLength: 12, maxLength: 128 })
+  @ApiProperty({
+    format: 'password',
+    minLength: PASSWORD_MIN_LENGTH,
+    description:
+      '15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes',
+  })
   @IsString()
-  @MinLength(12)
-  @MaxLength(128)
+  @isSecurePassword()
   password: string;
 
-  @ApiProperty({ enum: SignupIntent })
+  @ApiProperty({
+    enum: SignupIntent,
+    enumName: 'SignupIntent',
+    description:
+      'Closed self-service account type that determines persona or organization type.',
+  })
   @IsEnum(SignupIntent)
   intent: SignupIntent;
 
-  @ApiProperty({ example: '2026-08-01' })
+  @ApiProperty({
+    description:
+      'Use terms.version from GET /api/auth/registration/bootstrap; the current value can change.',
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(50)
   accepted_terms_version: string;
 
-  @ApiProperty({ example: '2026-08-01' })
+  @ApiProperty({
+    description:
+      'Use privacy.version from GET /api/auth/registration/bootstrap; the current value can change.',
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(50)
   accepted_privacy_version: string;
 
   @ApiPropertyOptional({ type: OrganizationRegistrationDto })
-  @ValidateIf(
-    (dto: RegisterAccountDto) => dto.intent === SignupIntent.ORGANIZATION,
-  )
-  @IsDefined()
+  @isSignupOrganizationDetails()
   @ValidateNested()
   @Type(() => OrganizationRegistrationDto)
   organization?: OrganizationRegistrationDto;

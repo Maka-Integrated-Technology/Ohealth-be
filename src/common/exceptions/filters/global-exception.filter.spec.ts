@@ -21,10 +21,12 @@ import { GlobalExceptionFilter } from './global-exception.filter';
 interface IMockResponse {
   status: jest.Mock;
   json: jest.Mock;
+  setHeader: jest.Mock;
 }
 
 interface IMockRequest {
   url: string;
+  path?: string;
   method: string;
   user?: {
     id: string;
@@ -70,6 +72,7 @@ describe('GlobalExceptionFilter', () => {
     mockResponse = {
       status: jest.fn().mockReturnThis(),
       json: jest.fn().mockReturnThis(),
+      setHeader: jest.fn().mockReturnThis(),
     };
 
     mockArgumentsHost = {
@@ -141,6 +144,27 @@ describe('GlobalExceptionFilter', () => {
           status_code: 400,
           message: expect.arrayContaining(['Error 1', 'Error 2']),
           data: null,
+        }),
+      );
+    });
+
+    it('preserves stable machine codes and retry metadata', () => {
+      const exception = new HttpException(
+        {
+          message: 'Please wait before requesting another code.',
+          error_code: 'AUTH_CHALLENGE_COOLDOWN',
+          retry_after_seconds: 42,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+
+      filter.catch(exception, mockArgumentsHost);
+
+      expect(mockResponse.setHeader).toHaveBeenCalledWith('Retry-After', '42');
+      expect(mockResponse.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          error_code: 'AUTH_CHALLENGE_COOLDOWN',
+          retry_after_seconds: 42,
         }),
       );
     });
@@ -341,7 +365,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   describe('Environment-specific behavior', () => {
-    it('should include stack trace in development mode', () => {
+    it('does not expose stack traces in development mode', () => {
       config().env = 'development';
 
       const error = new Error('Test error');
@@ -349,11 +373,58 @@ describe('GlobalExceptionFilter', () => {
 
       filter.catch(error, mockArgumentsHost);
 
-      expect(mockResponse.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          stack: 'Error: Test error\n    at test.js:1:1',
-        }),
+      expect(mockResponse.json.mock.calls[0][0]).not.toHaveProperty('stack');
+    });
+
+    it('keeps provider errors and database details out of logs and responses', () => {
+      const credential = 'secret-refresh-credential';
+      mockRequest.url = `/api/auth/refresh?token=${credential}`;
+      filter.catch(
+        {
+          code: '23505',
+          message: `duplicate ${credential}`,
+          stack: credential,
+        },
+        mockArgumentsHost,
       );
+      expect(JSON.stringify(mockResponse.json.mock.calls)).not.toContain(
+        credential,
+      );
+      expect(
+        JSON.stringify((mockLogger.error as jest.Mock).mock.calls),
+      ).not.toContain(credential);
+
+      (mockLogger.error as jest.Mock).mockClear();
+      (mockResponse.json as jest.Mock).mockClear();
+      filter.catch(
+        new Error(`provider failed ${credential}`),
+        mockArgumentsHost,
+      );
+      expect(JSON.stringify(mockResponse.json.mock.calls)).not.toContain(
+        credential,
+      );
+      expect(
+        JSON.stringify((mockLogger.error as jest.Mock).mock.calls),
+      ).not.toContain(credential);
+    });
+
+    it('does not expose SQLSTATE codes on public discovery failures', () => {
+      mockRequest.url = '/api/public/professionals?secret=private-search';
+      filter.catch(
+        { code: '23505', detail: 'private database detail' },
+        mockArgumentsHost,
+      );
+
+      const body = mockResponse.json.mock.calls[0][0];
+      expect(body.error).toBe('DATABASE_ERROR');
+      expect(JSON.stringify(body)).not.toContain('23505');
+      expect(JSON.stringify(body)).not.toContain('private-search');
+      expect(
+        JSON.stringify((mockLogger.error as jest.Mock).mock.calls),
+      ).not.toContain('23505');
+      expect(
+        JSON.stringify((mockLogger.error as jest.Mock).mock.calls),
+      ).not.toContain('private-search');
     });
 
     it('should not include stack trace in production mode', () => {
@@ -473,6 +544,24 @@ describe('GlobalExceptionFilter', () => {
           path: '/api/users/123',
         }),
       );
+    });
+
+    it('excludes query values from the response path and logs', () => {
+      const credential = 'secret-refresh-credential';
+      mockRequest.url = `/api/auth/browser/refresh?refresh_token=${credential}`;
+      const exception = new BadRequestException('Query parameters rejected');
+
+      filter.catch(exception, mockArgumentsHost);
+
+      expect(mockResponse.json).toHaveBeenCalledWith(
+        expect.objectContaining({ path: '/api/auth/browser/refresh' }),
+      );
+      expect(JSON.stringify(mockResponse.json.mock.calls)).not.toContain(
+        credential,
+      );
+      expect(
+        JSON.stringify((mockLogger.warn as jest.Mock).mock.calls),
+      ).not.toContain(credential);
     });
 
     it('should include request method in response', () => {

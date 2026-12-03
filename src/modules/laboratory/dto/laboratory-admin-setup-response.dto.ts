@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-import { UserRole } from '../../user/enums/user-role.enum';
+import { OrganizationMembershipRole } from '../../organization/enums/organization-membership-role.enum';
 import { LaboratoryOnboardingStatus } from '../enums/laboratory-onboarding-status.enum';
 import { LaboratoryVerificationStatus } from '../enums/laboratory-verification-status.enum';
 
@@ -70,8 +70,11 @@ class LaboratoryAdministratorSetupResponseDto {
   @ApiProperty({ example: '+2348098765432' })
   phone: string;
 
-  @ApiProperty({ example: [UserRole.LAB_ADMIN], enum: UserRole, isArray: true })
-  role: UserRole[];
+  @ApiProperty({
+    example: OrganizationMembershipRole.OWNER,
+    enum: OrganizationMembershipRole,
+  })
+  membership_role: OrganizationMembershipRole;
 
   @ApiProperty({ example: true })
   is_primary: boolean;
@@ -89,15 +92,10 @@ export class LaboratoryAdminSetupResponseDto {
   @ApiProperty({ type: LaboratoryAdministratorSetupResponseDto })
   administrator: LaboratoryAdministratorSetupResponseDto;
 
-  @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' })
-  access_token: string;
-
-  @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' })
-  refresh_token: string;
-
-  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440003' })
-  session_id: string;
-
-  @ApiProperty({ example: '2026-07-18T10:30:00.000Z' })
-  session_expires_at: Date;
+  @ApiProperty({
+    example: true,
+    description:
+      'Administrator must verify their email before receiving credentials.',
+  })
+  verification_required: boolean;
 }

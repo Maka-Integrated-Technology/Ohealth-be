@@ -35,7 +35,6 @@ export default () => ({
 
   jwt: {
     secret: process.env.JWT_SECRET,
-    refreshSecret: process.env.JWT_REFRESH_SECRET,
     accessDuration: process.env.TOKEN_ACCESS_DURATION,
     refreshDuration: process.env.TOKEN_REFRESH_DURATION,
   },
@@ -46,6 +45,22 @@ export default () => ({
 
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID,
+  },
+
+  oauth: {
+    google: {
+      enabled:
+        process.env.GOOGLE_OAUTH_ENABLED === 'true' ||
+        (process.env.GOOGLE_OAUTH_ENABLED !== 'false' &&
+          Boolean(
+            process.env.GOOGLE_WEB_CLIENT_IDS ||
+            process.env.GOOGLE_MOBILE_CLIENT_IDS ||
+            process.env.GOOGLE_CLIENT_ID,
+          )),
+      webClientIds:
+        process.env.GOOGLE_WEB_CLIENT_IDS || process.env.GOOGLE_CLIENT_ID,
+      mobileClientIds: process.env.GOOGLE_MOBILE_CLIENT_IDS,
+    },
   },
 
   frontend: {
@@ -63,18 +78,26 @@ export default () => ({
     expirationDays: parseInt(process.env.INVITE_EXPIRATION_DAYS, 10) || 7,
   },
 
+  registration: {
+    termsVersion: process.env.REGISTRATION_TERMS_VERSION,
+    privacyVersion: process.env.REGISTRATION_PRIVACY_VERSION,
+    idempotencyPepper: process.env.REGISTRATION_IDEMPOTENCY_PEPPER,
+  },
+
+  auth: {
+    recoveryContinuationUrl: process.env.AUTH_RECOVERY_CONTINUATION_URL,
+  },
+
   storage: {
-    aws: {
-      region: process.env.AWS_REGION,
-      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-      s3: {
-        privateBucket:
-          process.env.AWS_S3_PRIVATE_BUCKET || process.env.AWS_S3_BUCKET,
-        signedUrlTtlSeconds:
-          Number(process.env.AWS_S3_SIGNED_URL_TTL_SECONDS) || 300,
-      },
-    },
+    endpoint: process.env.OBJECT_STORAGE_ENDPOINT,
+    region: process.env.OBJECT_STORAGE_REGION,
+    accessKeyId: process.env.OBJECT_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: process.env.OBJECT_STORAGE_SECRET_ACCESS_KEY,
+    privateBucket: process.env.OBJECT_STORAGE_PRIVATE_BUCKET,
+    signedUrlTtlSeconds: Number(
+      process.env.OBJECT_STORAGE_SIGNED_URL_TTL_SECONDS ?? '300',
+    ),
+    forcePathStyle: process.env.OBJECT_STORAGE_FORCE_PATH_STYLE ?? 'false',
   },
 
   isTest(): boolean {

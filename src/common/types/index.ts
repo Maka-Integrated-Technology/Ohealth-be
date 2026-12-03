@@ -4,7 +4,7 @@ export interface IAuthUser {
   id: string;
   userId: string;
   email: string;
-  roles: string[];
+  sessionId: string;
 }
 
 export interface IRequestWithUser extends Request {

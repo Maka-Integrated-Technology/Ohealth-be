@@ -1,6 +1,6 @@
 import {
-  BadRequestException,
   ConflictException,
+  ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -14,26 +14,38 @@ import { Logger } from 'winston';
 import { IRequestWithUser } from '../../common/types';
 import * as sysMsg from '../../constants/system.messages';
 import { EmailService } from '../email/email.service';
-import { ProfessionalVerificationStatus } from '../professional/entities/professional.entity';
+import { CanonicalPatientProfileService } from '../patient/personal-profile/canonical-patient-profile.service';
+import { CanonicalProfessionalProfileService } from '../professional/personal-profile/canonical-professional-profile.service';
 import { User } from '../user/entities/user.entity';
+import { AccountStatus } from '../user/enums/account-status.enum';
 import { UserRole } from '../user/enums/user-role.enum';
 import { UserService } from '../user/user.service';
 
-import { AuthRoutingService } from './auth-routing.service';
+import { AccountAccessPolicyService } from './account-access-policy.service';
 import { AuthService } from './auth.service';
-import { ResendVerificationDto, VerifySignupDto } from './dto/auth.dto';
+import { AuthChallengeDeliveryService } from './challenges/auth-challenge-delivery.service';
+import { SecureAuthChallengeFlowsService } from './challenges/secure-auth-challenge-flows.service';
+import { AuthCapability } from './context/auth-capability';
+import { AuthContextService } from './context/auth-context.service';
+import { VerifySignupDto } from './dto/auth.dto';
 import { AuthSession } from './entities/auth.entity';
-import { AuthAccessLevel, AuthRoutingTarget } from './enums/auth-routing.enum';
+import { SignupIntent } from './enums/signup-intent.enum';
+import { PasswordCredentialsService } from './password-policy/password-credentials.service';
+import { RegistrationService } from './registration/registration.service';
+import { AuthSecurityAuditService } from './security-audit/auth-security-audit.service';
+import { RefreshSessionService } from './sessions/refresh-session.service';
 
 describe('AuthService', () => {
   let service: AuthService;
+  const audit = { recordAttempt: jest.fn().mockResolvedValue(undefined) };
 
   const mockUserService = {
     findByEmail: jest.fn(),
     findById: jest.fn(),
-    findByResetToken: jest.fn(),
-    create: jest.fn(),
-    save: jest.fn(),
+    setPasswordResetChallenge: jest.fn(),
+    consumePasswordResetToken: jest.fn(),
+    rotateVerificationChallenge: jest.fn(),
+    verifyEmailWithCode: jest.fn(),
   };
 
   const mockSessionRepository = {
@@ -79,16 +91,44 @@ describe('AuthService', () => {
   const mockEmailService = {
     sendMail: jest.fn(),
   };
-
-  const defaultRouting = {
-    routing_target: AuthRoutingTarget.PATIENT_HOME,
-    access_level: AuthAccessLevel.FULL,
-    verification_status: null,
+  const mockChallengeFlows = {
+    requestRecovery: jest.fn(),
+    completeRecovery: jest.fn(),
+    verifyContact: jest.fn(),
+    resendContact: jest.fn(),
+    resendRecovery: jest.fn(),
+    requestLogin: jest.fn(),
+    verifyLogin: jest.fn(),
+    resendLogin: jest.fn(),
+    rejectLoginAttempt: jest.fn(),
+  };
+  const mockChallengeDelivery = { queueInTransaction: jest.fn() };
+  const mockRegistration = { register: jest.fn() };
+  const mockSessions = {
+    issue: jest.fn(),
+    rotate: jest.fn(),
+    revoke: jest.fn(),
+    revokeByCredential: jest.fn(),
+    revokeAll: jest.fn(),
+    replacePassword: jest.fn(),
+    list: jest.fn(),
   };
 
-  const mockAuthRoutingService = {
-    resolve: jest.fn().mockResolvedValue(defaultRouting),
+  const mockAuthContextService = {
+    resolve: jest.fn().mockResolvedValue({
+      account: { id: 'user-id-1' },
+      personas: [],
+      professional: null,
+      memberships: [],
+      capabilities: [AuthCapability.PERSONA_PATIENT],
+      session: { id: 'session-id-1' },
+    }),
   };
+  const mockPatientProfiles = {
+    get: jest.fn(),
+    update: jest.fn(),
+  };
+  const mockProfessionalProfiles = { update: jest.fn() };
 
   const mockLogger = {
     child: jest.fn().mockReturnThis(),
@@ -102,6 +142,8 @@ describe('AuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
+        AccountAccessPolicyService,
+        PasswordCredentialsService,
         {
           provide: UserService,
           useValue: mockUserService,
@@ -123,8 +165,36 @@ describe('AuthService', () => {
           useValue: mockEmailService,
         },
         {
-          provide: AuthRoutingService,
-          useValue: mockAuthRoutingService,
+          provide: SecureAuthChallengeFlowsService,
+          useValue: mockChallengeFlows,
+        },
+        {
+          provide: AuthChallengeDeliveryService,
+          useValue: mockChallengeDelivery,
+        },
+        {
+          provide: RefreshSessionService,
+          useValue: mockSessions,
+        },
+        {
+          provide: RegistrationService,
+          useValue: mockRegistration,
+        },
+        {
+          provide: AuthContextService,
+          useValue: mockAuthContextService,
+        },
+        {
+          provide: CanonicalPatientProfileService,
+          useValue: mockPatientProfiles,
+        },
+        {
+          provide: CanonicalProfessionalProfileService,
+          useValue: mockProfessionalProfiles,
+        },
+        {
+          provide: AuthSecurityAuditService,
+          useValue: audit,
         },
         {
           provide: WINSTON_MODULE_PROVIDER,
@@ -135,6 +205,43 @@ describe('AuthService', () => {
 
     service = module.get<AuthService>(AuthService);
     jest.clearAllMocks();
+    mockPatientProfiles.get.mockResolvedValue({
+      first_name: 'Funke',
+      last_name: 'Ibrahim',
+      middle_name: null,
+      gender: 'Female',
+      dob: '2001-01-10',
+      country: null,
+      address: null,
+    });
+    mockRegistration.register.mockResolvedValue({
+      message: 'Verification code queued',
+      challenge_id: 'f64031c5-70e4-4b37-a92c-f193e59a6621',
+      delivery_target: 't***@example.com',
+      resend_after_seconds: 60,
+      expires_in_seconds: 600,
+    });
+    mockChallengeFlows.requestRecovery.mockResolvedValue({
+      message:
+        'If this account is eligible, a verification message has been queued.',
+    });
+    mockChallengeFlows.resendContact.mockResolvedValue({
+      message:
+        'If this account is eligible, a verification message has been queued.',
+    });
+    mockSessions.issue.mockResolvedValue({
+      access_token: 'access-token',
+      refresh_token: 'refresh-token',
+      session_id: '550e8400-e29b-41d4-a716-446655440000',
+      session_expires_at: new Date('2026-07-11T16:16:13.000Z'),
+    });
+    mockChallengeFlows.requestLogin.mockResolvedValue({
+      message: 'Verification code queued',
+      challenge_id: 'f64031c5-70e4-4b37-a92c-f193e59a6621',
+      resend_after_seconds: 60,
+      expires_in_seconds: 600,
+    });
+    mockChallengeFlows.rejectLoginAttempt.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -146,96 +253,99 @@ describe('AuthService', () => {
   });
 
   describe('signup', () => {
-    it('should create a user, issue tokens, and open a session', async () => {
-      jest
-        .spyOn(bcrypt, 'hash')
-        .mockImplementation(async () => 'hashed-password');
-
-      mockUserService.findByEmail.mockResolvedValue(null);
-      mockUserService.create.mockImplementation(
-        (payload: Record<string, unknown>) => ({
-          id: 'user-id-1',
-          ...payload,
-        }),
-      );
-      mockUserService.save.mockImplementation(
-        async (payload: Record<string, unknown>) => payload,
-      );
-
-      mockJwtService.signAsync
-        .mockResolvedValueOnce('access-token')
-        .mockResolvedValueOnce('refresh-token');
-      mockJwtService.decode.mockReturnValue({
-        exp: Math.floor(Date.now() / 1000) + 3600,
-      });
-
-      mockSessionRepository.create.mockImplementation(
-        (payload: Partial<AuthSession>) => ({
-          id: 'session-db-id',
-          ...payload,
-        }),
-      );
-      mockSessionRepository.save.mockImplementation(
-        async (payload: Partial<AuthSession>) => payload,
-      );
-
-      const result = await service.signup({
+    it('creates a pending user with no access, refresh, or session credentials', async () => {
+      const payload = {
         first_name: 'Tunde',
         last_name: 'Adebayo',
         email: 'tunde@example.com',
-        password: 'Password123',
-        role: [UserRole.PATIENT],
+        password: 'a memorable patient passphrase',
+        intent: SignupIntent.PATIENT,
+        accepted_terms_version: 'terms-v1',
+        accepted_privacy_version: 'privacy-v1',
+      };
+      const result = await service.signup(payload, 'request-key', {
+        ipAddress: '127.0.0.1',
+        userAgent: 'test-agent',
       });
 
-      expect(result.message).toBe(sysMsg.VERIFICATION_CODE_SENT);
-      expect(result.user.email).toBe('tunde@example.com');
-      expect(result).toHaveProperty('access_token', 'access-token');
-      expect(result).toHaveProperty('refresh_token', 'refresh-token');
-      expect(result).toHaveProperty('session_id');
-      expect(result).toMatchObject(defaultRouting);
-      expect(mockUserService.create).toHaveBeenCalledWith(
-        expect.objectContaining({ role: [UserRole.PATIENT] }),
+      expect(result.message).toBe('Verification code queued');
+      expect(result).not.toHaveProperty('access_token');
+      expect(result).not.toHaveProperty('refresh_token');
+      expect(result).not.toHaveProperty('session_id');
+      expect(mockRegistration.register).toHaveBeenCalledWith(
+        payload,
+        'request-key',
+        { ipAddress: '127.0.0.1', userAgent: 'test-agent' },
       );
+      expect(result.challenge_id).toMatch(/^[0-9a-f-]{36}$/);
       expect(mockLogger.info).toHaveBeenCalledWith(sysMsg.ACCOUNT_CREATED);
-      expect(mockEmailService.sendMail).toHaveBeenCalled();
     });
 
     it('should throw conflict exception for duplicate email', async () => {
-      mockUserService.findByEmail.mockResolvedValue({ id: 'existing-user-id' });
-
+      mockRegistration.register.mockRejectedValueOnce(
+        new ConflictException(sysMsg.ACCOUNT_ALREADY_EXISTS),
+      );
       await expect(
         service.signup({
           first_name: 'Grace',
           last_name: 'Okeke',
           email: 'grace@example.com',
-          password: 'Password123',
-          role: [UserRole.PATIENT],
+          password: 'a strong registration passphrase',
+          intent: SignupIntent.PATIENT,
+          accepted_terms_version: 'terms-v1',
+          accepted_privacy_version: 'privacy-v1',
         }),
       ).rejects.toThrow(ConflictException);
     });
+  });
 
-    it('should reject privileged and multiple-role signup attempts', async () => {
+  describe('credential login privacy', () => {
+    it('uses bcrypt dummy work for an unknown email and returns the same response as a wrong password', async () => {
+      const compare = jest
+        .spyOn(bcrypt, 'compare')
+        .mockImplementation(async () => false);
+
+      mockUserService.findByEmail.mockResolvedValueOnce(null);
       await expect(
-        service.signup({
-          first_name: 'Platform',
-          last_name: 'Admin',
-          email: 'admin@example.com',
-          password: 'Password123',
-          role: [UserRole.ADMIN],
+        service.login({
+          email: 'unknown@example.com',
+          password: 'WrongPass123',
         }),
-      ).rejects.toThrow(sysMsg.INVALID_SIGNUP_ROLE);
+      ).rejects.toThrow(sysMsg.INVALID_CREDENTIALS);
 
+      mockUserService.findByEmail.mockResolvedValueOnce({
+        id: 'known',
+        email: 'known@example.com',
+        password:
+          '$2b$10$Ftuis5NCxsw77LLSIKVzjeUkDSRtIyEo5rbKum.IUIwxXu3agTMjy',
+        account_status: AccountStatus.SUSPENDED,
+      });
       await expect(
-        service.signup({
-          first_name: 'Multiple',
-          last_name: 'Roles',
-          email: 'roles@example.com',
-          password: 'Password123',
-          role: [UserRole.PATIENT, UserRole.DOCTOR],
-        }),
-      ).rejects.toThrow(sysMsg.INVALID_SIGNUP_ROLE);
+        service.login({ email: 'known@example.com', password: 'WrongPass123' }),
+      ).rejects.toThrow(sysMsg.INVALID_CREDENTIALS);
 
-      expect(mockUserService.findByEmail).not.toHaveBeenCalled();
+      expect(compare).toHaveBeenCalledTimes(2);
+      expect(compare.mock.calls[0][1]).toMatch(/^\$2b\$10\$/);
+      expect(compare.mock.calls[1][1]).toMatch(/^\$2b\$10\$/);
+      expect(mockJwtService.signAsync).not.toHaveBeenCalled();
+      expect(mockLogger.info).not.toHaveBeenCalledWith(sysMsg.LOGIN_SUCCESS);
+    });
+
+    it('does not reveal an inactive account until after correct password comparison', async () => {
+      jest.spyOn(bcrypt, 'compare').mockImplementation(async () => false);
+      mockUserService.findByEmail.mockResolvedValue({
+        password:
+          '$2b$10$Ftuis5NCxsw77LLSIKVzjeUkDSRtIyEo5rbKum.IUIwxXu3agTMjy',
+        account_status: AccountStatus.SUSPENDED,
+        email_verified_at: new Date(),
+      });
+      await expect(
+        service.login({
+          email: 'suspended@example.com',
+          password: 'WrongPass123',
+        }),
+      ).rejects.toThrow(sysMsg.INVALID_CREDENTIALS);
+      expect(mockJwtService.signAsync).not.toHaveBeenCalled();
     });
   });
 
@@ -251,18 +361,21 @@ describe('AuthService', () => {
       ).rejects.toThrow(UnauthorizedException);
     });
 
-    it('should return the persisted role and resolved routing target', async () => {
+    it('queues a login challenge without issuing credentials', async () => {
       jest.spyOn(bcrypt, 'compare').mockImplementation(async () => true);
       const user = {
         id: 'user-id-1',
         email: 'patient@example.com',
-        password: 'hashed-password',
+        password:
+          '$2b$10$Ftuis5NCxsw77LLSIKVzjeUkDSRtIyEo5rbKum.IUIwxXu3agTMjy',
         first_name: 'Patient',
         last_name: 'User',
         role: [UserRole.PATIENT],
         is_active: true,
         is_verified: true,
-      } as User;
+        account_status: AccountStatus.ACTIVE,
+        email_verified_at: new Date(),
+      } as unknown as User;
       mockUserService.findByEmail.mockResolvedValue(user);
       mockJwtService.signAsync
         .mockResolvedValueOnce('access-token')
@@ -282,84 +395,134 @@ describe('AuthService', () => {
         password: 'Password123',
       });
 
-      expect(result.user.role).toEqual([UserRole.PATIENT]);
-      expect(result).toMatchObject(defaultRouting);
-      expect(mockAuthRoutingService.resolve).toHaveBeenCalledWith(user);
-    });
-  });
-
-  describe('issueAuthSession', () => {
-    it('should issue tokens and create a refresh session for an existing user', async () => {
-      const expiresAt = new Date('2026-07-11T16:16:13.000Z');
-      mockJwtService.signAsync
-        .mockResolvedValueOnce('access-token')
-        .mockResolvedValueOnce('refresh-token');
-      mockJwtService.decode.mockReturnValue({
-        exp: Math.floor(expiresAt.getTime() / 1000),
-      });
-      mockSessionRepository.create.mockImplementation(
-        (payload: Partial<AuthSession>) => ({
-          id: 'session-db-id',
-          ...payload,
-        }),
-      );
-      mockSessionRepository.save.mockImplementation(
-        async (payload: Partial<AuthSession>) => payload,
-      );
-
-      const result = await service.issueAuthSession({
-        id: 'user-id-1',
-        email: 'lab.admin@example.com',
-        role: [UserRole.LAB_ADMIN],
-      } as User);
-
-      expect(mockJwtService.signAsync).toHaveBeenCalledTimes(2);
-      expect(mockSessionRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          session_id: expect.any(String),
-          user_id: 'user-id-1',
-          refresh_token_hash: expect.any(String),
-          revoked_at: null,
-        }),
-      );
       expect(result).toEqual({
-        ...defaultRouting,
+        message: 'Verification code queued',
+        challenge_id: 'f64031c5-70e4-4b37-a92c-f193e59a6621',
+        resend_after_seconds: 60,
+        expires_in_seconds: 600,
+      });
+      expect(mockChallengeFlows.requestLogin).toHaveBeenCalledWith(user);
+      expect(mockSessions.issue).not.toHaveBeenCalled();
+    });
+
+    it('rejects password login when password authentication is disabled', async () => {
+      jest.spyOn(bcrypt, 'compare').mockImplementation(async () => true);
+      mockUserService.findByEmail.mockResolvedValue({
+        id: 'google-only-user',
+        email: 'google-only@example.com',
+        password: '$2b$10$placeholder',
+        password_authentication_enabled: false,
+        account_status: AccountStatus.ACTIVE,
+        email_verified_at: new Date(),
+      });
+
+      await expect(
+        service.login({
+          email: 'google-only@example.com',
+          password: 'attacker supplied password',
+        }),
+      ).rejects.toThrow(sysMsg.INVALID_CREDENTIALS);
+      expect(mockChallengeFlows.requestLogin).not.toHaveBeenCalled();
+      expect(mockSessions.issue).not.toHaveBeenCalled();
+    });
+
+    it('returns credentials only after the login challenge is consumed', async () => {
+      const user = {
+        id: 'user-id-1',
+        email: 'patient@example.com',
+        first_name: 'Patient',
+        last_name: 'User',
+        role: [UserRole.PATIENT],
+      } as unknown as User;
+      mockChallengeFlows.verifyLogin.mockResolvedValue({
+        user,
+        session: {
+          access_token: 'access-token',
+          refresh_token: 'refresh-token',
+          session_id: '550e8400-e29b-41d4-a716-446655440000',
+          session_expires_at: new Date('2026-07-11T16:16:13.000Z'),
+        },
+      });
+
+      const result = await service.verifyLogin({
+        challenge_id: 'f64031c5-70e4-4b37-a92c-f193e59a6621',
+        code: '123456',
+      });
+
+      expect(result).toMatchObject({
+        message: sysMsg.LOGIN_SUCCESS,
         access_token: 'access-token',
         refresh_token: 'refresh-token',
-        session_id: expect.any(String),
-        session_expires_at: expiresAt,
+        account_context: expect.any(Object),
       });
+      expect(mockAuthContextService.resolve).toHaveBeenCalledWith(
+        user.id,
+        '550e8400-e29b-41d4-a716-446655440000',
+      );
     });
   });
 
-  describe('forgotPassword', () => {
-    it('should send otp email when user exists', async () => {
+  it.each([
+    AccountStatus.PENDING_VERIFICATION,
+    AccountStatus.SUSPENDED,
+    AccountStatus.DEACTIVATED,
+  ])(
+    'denies password login for %s even if legacy flags say active',
+    async (accountStatus) => {
+      jest.spyOn(bcrypt, 'compare').mockImplementation(async () => true);
       mockUserService.findByEmail.mockResolvedValue({
-        id: 'user-id-1',
-        email: 'user@example.com',
-        first_name: 'Tunde',
+        id: 'blocked-user',
+        email: 'blocked@example.com',
+        password: 'hash',
+        role: [UserRole.PATIENT],
+        account_status: accountStatus,
+        email_verified_at: new Date(),
+        is_active: true,
+        is_verified: true,
       });
-      mockUserService.save.mockImplementation(
-        async (u: Record<string, unknown>) => u,
-      );
+      await expect(
+        service.login({ email: 'blocked@example.com', password: 'test' }),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(mockJwtService.signAsync).not.toHaveBeenCalled();
+    },
+  );
 
+  describe('forgotPassword', () => {
+    it('returns a generic queued response without writing legacy reset tokens', async () => {
       const result = await service.forgotPassword({
         email: 'user@example.com',
       });
+      expect(result.message).toContain('queued');
+      expect(mockChallengeFlows.requestRecovery).toHaveBeenCalledWith(
+        'user@example.com',
+      );
+      expect(mockUserService.setPasswordResetChallenge).not.toHaveBeenCalled();
+      expect(mockEmailService.sendMail).not.toHaveBeenCalled();
+    });
 
-      expect(result.message).toBe(sysMsg.PASSWORD_RESET_CODE_SENT);
-      expect(mockEmailService.sendMail).toHaveBeenCalled();
+    it('uses a purpose-bound challenge to reset without legacy token lookup', async () => {
+      mockChallengeFlows.completeRecovery.mockResolvedValue(undefined);
+      await expect(
+        service.resetPassword({
+          challenge_id: 'f64031c5-70e4-4b37-a92c-f193e59a6621',
+          code: '123456',
+          newPassword: 'a memorable replacement passphrase',
+        }),
+      ).resolves.toEqual({ message: sysMsg.PASSWORD_RESET_SUCCESS });
+      expect(mockChallengeFlows.completeRecovery).toHaveBeenCalledWith(
+        'f64031c5-70e4-4b37-a92c-f193e59a6621',
+        '123456',
+        expect.any(String),
+      );
+      expect(mockUserService.consumePasswordResetToken).not.toHaveBeenCalled();
     });
   });
 
   describe('refreshToken', () => {
     it('should throw unauthorized exception when the session is missing', async () => {
-      mockJwtService.verifyAsync.mockResolvedValue({
-        sub: 'user-id-1',
-        email: 'user@example.com',
-        role: [UserRole.PATIENT],
-      });
-      mockSessionRepository.findOne.mockResolvedValue(null);
+      mockSessions.rotate.mockRejectedValueOnce(
+        new UnauthorizedException(sysMsg.TOKEN_INVALID),
+      );
 
       await expect(
         service.refreshToken({
@@ -368,7 +531,7 @@ describe('AuthService', () => {
       ).rejects.toThrow(sysMsg.TOKEN_INVALID);
     });
 
-    it('should issue tokens and routing from the current database user', async () => {
+    it('should issue tokens and canonical context from the current database user', async () => {
       const expiresAt = new Date('2026-07-24T12:00:00.000Z');
       const user = {
         id: 'user-id-1',
@@ -378,77 +541,57 @@ describe('AuthService', () => {
         role: [UserRole.DOCTOR],
         is_active: true,
         is_verified: true,
-      } as User;
-      mockJwtService.verifyAsync.mockResolvedValue({
-        sub: user.id,
-        email: user.email,
-        role: user.role,
-      });
-      mockSessionRepository.findOne.mockResolvedValue({
-        user_id: user.id,
-        revoked_at: null,
+        account_status: AccountStatus.ACTIVE,
+        email_verified_at: new Date(),
+      } as unknown as User;
+      mockSessions.rotate.mockResolvedValueOnce({
+        userId: user.id,
+        access_token: 'new-access-token',
+        refresh_token: 'new-refresh-token',
+        session_id: '550e8400-e29b-41d4-a716-446655440000',
+        session_expires_at: expiresAt,
       });
       mockUserService.findById.mockResolvedValue(user);
-      mockJwtService.signAsync
-        .mockResolvedValueOnce('new-access-token')
-        .mockResolvedValueOnce('new-refresh-token');
-      mockJwtService.decode.mockReturnValue({
-        exp: Math.floor(expiresAt.getTime() / 1000),
-      });
-      mockSessionRepository.save.mockImplementation(
-        async (payload: Partial<AuthSession>) => payload,
-      );
-      mockSessionRepository.create.mockImplementation(
-        (payload: Partial<AuthSession>) => payload,
-      );
-      mockAuthRoutingService.resolve.mockResolvedValueOnce({
-        routing_target: AuthRoutingTarget.PROFESSIONAL_VERIFICATION,
-        access_level: AuthAccessLevel.LIMITED,
-        verification_status: ProfessionalVerificationStatus.PENDING,
-      });
+      const context = { account: { id: user.id }, capabilities: [] };
+      mockAuthContextService.resolve.mockResolvedValueOnce(context);
 
       const result = await service.refreshToken({
         refresh_token: 'refresh-token',
       });
 
-      expect(mockJwtService.signAsync).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({
-          email: user.email,
-          role: user.role,
-        }),
-        expect.any(Object),
-      );
-      expect(result.user.role).toEqual(user.role);
-      expect(result.routing_target).toBe(
-        AuthRoutingTarget.PROFESSIONAL_VERIFICATION,
-      );
+      expect(mockSessions.rotate).toHaveBeenCalledWith('refresh-token');
+      expect(result.account_context).toEqual(context);
     });
+  });
 
-    it('should reject a refresh token whose role no longer matches the user', async () => {
-      mockJwtService.verifyAsync.mockResolvedValue({
-        sub: 'user-id-1',
-        email: 'user@example.com',
-        role: [UserRole.ADMIN],
-      });
-      mockSessionRepository.findOne.mockResolvedValue({
-        user_id: 'user-id-1',
-        revoked_at: null,
+  it.each([
+    AccountStatus.PENDING_VERIFICATION,
+    AccountStatus.SUSPENDED,
+    AccountStatus.DEACTIVATED,
+  ])(
+    'rejects refresh for %s even if legacy flags say active',
+    async (accountStatus) => {
+      mockSessions.rotate.mockResolvedValueOnce({
+        userId: 'blocked-user',
+        access_token: 'access-token',
+        refresh_token: 'refresh-token',
+        session_id: '550e8400-e29b-41d4-a716-446655440000',
+        session_expires_at: new Date(),
       });
       mockUserService.findById.mockResolvedValue({
-        id: 'user-id-1',
-        email: 'user@example.com',
+        id: 'blocked-user',
         role: [UserRole.PATIENT],
+        account_status: accountStatus,
+        email_verified_at: new Date(),
         is_active: true,
         is_verified: true,
       });
-
       await expect(
-        service.refreshToken({ refresh_token: 'refresh-token' }),
-      ).rejects.toThrow(sysMsg.TOKEN_INVALID);
-      expect(mockJwtService.signAsync).not.toHaveBeenCalled();
-    });
-  });
+        service.refreshToken({ refresh_token: 'existing-token' }),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(mockSessions.rotate).toHaveBeenCalled();
+    },
+  );
 
   describe('getProfile', () => {
     it('should return the authenticated user profile', async () => {
@@ -472,19 +615,182 @@ describe('AuthService', () => {
           id: 'user-id-1',
           userId: 'user-id-1',
           email: 'funke@example.com',
-          roles: [UserRole.PATIENT],
+          sessionId: 'session-id-1',
         },
       } as IRequestWithUser;
 
       const result = await service.getProfile(req);
 
-      expect(result.id).toBe('user-id-1');
-      expect(result.email).toBe('funke@example.com');
-      expect(result.role).toEqual([UserRole.PATIENT]);
+      expect(result.account_context).toEqual(
+        await mockAuthContextService.resolve.mock.results[
+          mockAuthContextService.resolve.mock.results.length - 1
+        ].value,
+      );
+      expect(audit.recordAttempt).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event_type: 'context_restoration',
+          outcome: 'succeeded',
+          subject_user_id: 'user-id-1',
+        }),
+      );
+    });
+
+    it('restores non-patient account context without reading patient data', async () => {
+      const nonPatientContext = {
+        account: { id: 'user-id-1' },
+        personas: [],
+        professional: null,
+        memberships: [{ organization_id: 'organization-id-1' }],
+        capabilities: [AuthCapability.ACCOUNT_CONTEXT_READ],
+        session: { id: 'session-id-1' },
+      };
+      mockAuthContextService.resolve
+        .mockResolvedValueOnce(nonPatientContext)
+        .mockResolvedValueOnce(nonPatientContext);
+      mockUserService.findById.mockResolvedValue({
+        id: 'user-id-1',
+        email: 'owner@example.com',
+        first_name: 'Amina',
+        last_name: 'Bello',
+        role: [],
+        is_active: true,
+        created_at: new Date(),
+        updated_at: new Date(),
+      });
+      const req = {
+        user: { id: 'user-id-1', sessionId: 'session-id-1' },
+      } as IRequestWithUser;
+
+      await expect(service.getProfile(req)).resolves.toMatchObject({
+        address: null,
+        account_context: {
+          memberships: [{ organization_id: 'organization-id-1' }],
+        },
+      });
+      expect(mockPatientProfiles.get).not.toHaveBeenCalled();
+      await expect(service.getProfile(req, true)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+  });
+
+  describe('updateProfile', () => {
+    const req = {
+      user: { id: 'user-id-1', sessionId: 'session-id-1' },
+    } as IRequestWithUser;
+
+    it('returns the committed personal fields without a post-write read', async () => {
+      mockAuthContextService.resolve.mockResolvedValueOnce({
+        account: { id: 'user-id-1', profile: {} },
+        capabilities: [AuthCapability.PERSONA_PATIENT],
+      });
+      mockUserService.findById.mockResolvedValue({
+        id: 'user-id-1',
+        first_name: 'Funke',
+        last_name: 'Ibrahim',
+        role: [UserRole.PATIENT],
+        created_at: new Date(),
+        updated_at: new Date(),
+      });
+      mockPatientProfiles.update.mockResolvedValue({
+        first_name: 'Amaka',
+        last_name: 'Ibrahim',
+        middle_name: null,
+        gender: null,
+        dob: null,
+        country: null,
+        address: 'Lagos',
+        updated_at: new Date('2026-11-19T00:00:00Z'),
+      });
+
+      const result = await service.updateProfile(req, { first_name: 'Amaka' });
+
+      expect(mockPatientProfiles.update).toHaveBeenCalledWith(
+        'user-id-1',
+        'session-id-1',
+        { first_name: 'Amaka' },
+      );
+      expect(result).toMatchObject({ address: 'Lagos' });
+      expect(result.account_context.account).toMatchObject({
+        first_name: 'Amaka',
+        profile: { middle_name: null, country: null },
+      });
+      expect(mockPatientProfiles.get).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('updateProfessionalProfile', () => {
+    it('returns committed person-wide fields in the canonical account response', async () => {
+      mockAuthContextService.resolve.mockResolvedValueOnce({
+        account: { id: 'user-id-1', profile: {} },
+        capabilities: [AuthCapability.PERSONA_PROFESSIONAL],
+      });
+      mockUserService.findById.mockResolvedValue({
+        id: 'user-id-1',
+        first_name: 'Ada',
+        last_name: 'Okafor',
+        role: [],
+        created_at: new Date(),
+        updated_at: new Date(),
+      });
+      mockProfessionalProfiles.update.mockResolvedValue({
+        first_name: 'Amaka',
+        last_name: 'Okafor',
+        middle_name: null,
+        gender: null,
+        dob: null,
+        country: 'Nigeria',
+        updated_at: new Date(),
+      });
+      const req = {
+        user: { id: 'user-id-1', sessionId: 'session-id-1' },
+      } as IRequestWithUser;
+      const result = await service.updateProfessionalProfile(req, {
+        first_name: 'Amaka',
+      });
+      expect(mockProfessionalProfiles.update).toHaveBeenCalledWith(
+        'user-id-1',
+        'session-id-1',
+        { first_name: 'Amaka' },
+      );
+      expect(result).toMatchObject({
+        address: null,
+        account_context: {
+          account: { first_name: 'Amaka', profile: { country: 'Nigeria' } },
+        },
+      });
     });
   });
 
   describe('logout', () => {
+    it('audits a rejected session selector using the authenticated session', async () => {
+      await expect(
+        service.logout(
+          'caller-user-id',
+          { session_id: 'other-session-id' },
+          'authenticated-session-id',
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(mockSessions.revoke).not.toHaveBeenCalled();
+      expect(audit.recordAttempt).toHaveBeenCalledWith({
+        event_type: 'logout',
+        outcome: 'denied',
+        actor_user_id: 'caller-user-id',
+        subject_user_id: 'caller-user-id',
+        session_id: 'authenticated-session-id',
+      });
+    });
+
+    it('revokes a browser session by its canonical refresh credential', async () => {
+      const result = await service.logoutByRefreshCredential('r'.repeat(43));
+
+      expect(mockSessions.revokeByCredential).toHaveBeenCalledWith(
+        'r'.repeat(43),
+      );
+      expect(result).toEqual({ message: sysMsg.LOGOUT_SUCCESS });
+      expect(mockLogger.info).toHaveBeenCalledWith(sysMsg.LOGOUT_SUCCESS);
+    });
+
     it('should revoke active session and return success message', async () => {
       mockSessionRepository.findOne.mockResolvedValue({
         id: 'session-db-id',
@@ -501,7 +807,10 @@ describe('AuthService', () => {
       });
 
       expect(result).toEqual({ message: sysMsg.LOGOUT_SUCCESS });
-      expect(mockSessionRepository.save).toHaveBeenCalled();
+      expect(mockSessions.revoke).toHaveBeenCalledWith(
+        'user-id-1',
+        'session-id-1',
+      );
       expect(mockLogger.info).toHaveBeenCalledWith(sysMsg.LOGOUT_SUCCESS);
     });
 
@@ -512,10 +821,9 @@ describe('AuthService', () => {
         session_id: 'session-id-1',
       });
 
-      expect(mockSessionRepository.findOne).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ user_id: 'caller-user-id' }),
-        }),
+      expect(mockSessions.revoke).toHaveBeenCalledWith(
+        'caller-user-id',
+        'session-id-1',
       );
     });
 
@@ -532,83 +840,65 @@ describe('AuthService', () => {
   });
 
   describe('resendVerification', () => {
-    it('should update code, save user, send email, and return VERIFICATION_CODE_SENT for unverified user', async () => {
-      const payload: ResendVerificationDto = { email: 'tunde@example.com' };
-      const user = {
-        id: 'user-id-1',
-        email: payload.email,
-        first_name: 'Tunde',
-        is_verified: false,
-        verification_code: 'old-code',
-        verification_code_expires_at: new Date(Date.now() - 1000),
-      };
-      mockUserService.findByEmail.mockResolvedValue(user);
-      mockUserService.save.mockImplementation(
-        async (u: Record<string, unknown>) => u,
-      );
-
-      const result = await service.resendVerification(payload);
-
-      expect(result).toEqual({ message: sysMsg.VERIFICATION_CODE_SENT });
-      expect(mockUserService.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          verification_code: expect.any(String),
-          verification_code_expires_at: expect.any(Date),
-        }),
-      );
-      expect(mockEmailService.sendMail).toHaveBeenCalled();
-    });
-
-    it('should return VERIFICATION_CODE_SENT without sending email for unknown email', async () => {
-      mockUserService.findByEmail.mockResolvedValue(null);
-
+    it('delegates with the opaque continuation handle', async () => {
+      const challengeId = 'f64031c5-70e4-4b37-a92c-f193e59a6621';
       const result = await service.resendVerification({
-        email: 'ghost@example.com',
+        challenge_id: challengeId,
       });
-
-      expect(result).toEqual({ message: sysMsg.VERIFICATION_CODE_SENT });
-      expect(mockUserService.save).not.toHaveBeenCalled();
+      expect(result.message).toContain('queued');
+      expect(mockChallengeFlows.resendContact).toHaveBeenCalledWith(
+        challengeId,
+      );
+      expect(
+        mockUserService.rotateVerificationChallenge,
+      ).not.toHaveBeenCalled();
       expect(mockEmailService.sendMail).not.toHaveBeenCalled();
-    });
-
-    it('should throw BadRequestException for an already verified user', async () => {
-      mockUserService.findByEmail.mockResolvedValue({
-        id: 'user-id-2',
-        email: 'verified@example.com',
-        is_verified: true,
-      });
-
-      await expect(
-        service.resendVerification({ email: 'verified@example.com' }),
-      ).rejects.toThrow(BadRequestException);
     });
   });
 
   describe('verifySignup', () => {
     it('should activate and verify a user with a valid code', async () => {
       const payload: VerifySignupDto = {
-        email: 'tunde@example.com',
+        challenge_id: 'f64031c5-70e4-4b37-a92c-f193e59a6621',
         code: '123456',
       };
-      mockUserService.findByEmail.mockResolvedValue({
-        id: 'user-id-1',
-        email: payload.email,
-        first_name: 'Tunde',
-        last_name: 'Adebayo',
-        is_active: false,
-        is_verified: false,
-        verification_code: '123456',
-        verification_code_expires_at: new Date(Date.now() + 60000),
+      mockChallengeFlows.verifyContact.mockResolvedValue({
+        user: {
+          id: 'user-id-1',
+          email: 'tunde@example.com',
+          first_name: 'Tunde',
+          last_name: 'Adebayo',
+          role: [UserRole.PATIENT],
+          is_active: true,
+          is_verified: true,
+          account_status: AccountStatus.ACTIVE,
+          email_verified_at: new Date(),
+        },
+        session: {
+          access_token: 'access-token',
+          refresh_token: 'refresh-token',
+          session_id: '550e8400-e29b-41d4-a716-446655440000',
+          session_expires_at: new Date('2026-07-11T16:16:13.000Z'),
+        },
       });
-      mockUserService.save.mockImplementation(
-        async (u: Record<string, unknown>) => u,
-      );
 
       const result = await service.verifySignup(payload);
 
-      expect(result).toEqual({ message: sysMsg.ACCOUNT_VERIFIED });
-      expect(mockUserService.save).toHaveBeenCalled();
+      expect(result).toMatchObject({
+        message: sysMsg.ACCOUNT_VERIFIED,
+        access_token: 'access-token',
+        refresh_token: 'refresh-token',
+        account_context: expect.any(Object),
+      });
+      expect(mockSessions.issue).not.toHaveBeenCalled();
+      expect(mockChallengeFlows.verifyContact).toHaveBeenCalledWith(
+        payload.challenge_id,
+        payload.code,
+      );
       expect(mockEmailService.sendMail).toHaveBeenCalled();
+      expect(
+        JSON.stringify((mockLogger.info as jest.Mock).mock.calls),
+      ).not.toContain('tunde@example.com');
     });
   });
 });

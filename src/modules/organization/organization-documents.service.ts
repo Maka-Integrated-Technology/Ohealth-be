@@ -5,6 +5,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -15,6 +16,7 @@ import { Logger } from 'winston';
 import { IMulterFile } from '../../common/types';
 import { VerificationDocumentFileValidator } from '../../common/validators/verification-document-file.validator';
 import { IStorageUploadResult } from '../storage/interfaces/storage.interface';
+import { StorageCleanupService } from '../storage/storage-cleanup.service';
 import { StorageService } from '../storage/storage.service';
 
 import {
@@ -22,14 +24,15 @@ import {
   OrganizationDocumentDownloadDto,
   OrganizationDocumentResponseDto,
 } from './dto/organization-verification.dto';
-import { OrganizationAdmin } from './entities/organization-admin.entity';
 import { OrganizationDocument } from './entities/organization-document.entity';
+import { OrganizationMembership } from './entities/organization-membership.entity';
 import { Organization } from './entities/organization.entity';
 import {
   OrganizationDocumentType,
   REQUIRED_ORGANIZATION_DOCUMENT_TYPES,
 } from './enums/organization-document-type.enum';
 import { OrganizationVerificationStatus } from './enums/organization-verification-status.enum';
+import { findAdministrativeOrganization } from './organization-membership-access';
 
 const EDITABLE_STATUSES = new Set([
   OrganizationVerificationStatus.PENDING,
@@ -44,12 +47,13 @@ export class OrganizationDocumentsService {
   constructor(
     @InjectRepository(Organization)
     private readonly organizationRepository: Repository<Organization>,
-    @InjectRepository(OrganizationAdmin)
-    private readonly administratorRepository: Repository<OrganizationAdmin>,
+    @InjectRepository(OrganizationMembership)
+    private readonly membershipRepository: Repository<OrganizationMembership>,
     @InjectRepository(OrganizationDocument)
     private readonly documentRepository: Repository<OrganizationDocument>,
     private readonly dataSource: DataSource,
     private readonly storageService: StorageService,
+    private readonly storageCleanup: StorageCleanupService,
     private readonly fileValidator: VerificationDocumentFileValidator,
     @Inject(WINSTON_MODULE_PROVIDER) baseLogger: Logger,
   ) {
@@ -60,34 +64,27 @@ export class OrganizationDocumentsService {
 
   async uploadMine(
     userId: string,
+    organizationId: string,
     documentType: OrganizationDocumentType,
     file?: IMulterFile,
   ): Promise<OrganizationDocumentResponseDto> {
-    const organization = await this.findForAdministratorOrThrow(userId);
+    const organization = await this.findForAdministratorOrThrow(
+      userId,
+      organizationId,
+    );
     this.assertDocumentTypeAllowed(organization, documentType);
     this.assertDocumentsEditable(organization);
     const validated = this.fileValidator.validate(file);
-    const storageKey = [
-      'organizations',
-      organization.id,
-      'onboarding',
-      documentType,
-      `${randomUUID()}${validated.extension}`,
-    ].join('/');
+    const storageKey = `verification-documents/${randomUUID()}${validated.extension}`;
     const uploaded = await this.storageService.uploadPrivateObject({
       key: storageKey,
       body: file!.buffer,
       contentType: validated.mimeType,
-      metadata: {
-        organization_id: organization.id,
-        document_type: documentType,
-        uploaded_by_user_id: userId,
-      },
     });
 
     let persisted: {
       saved: OrganizationDocument;
-      replaced: OrganizationDocument | null;
+      cleanupId: string | null;
     };
     try {
       persisted = await this.persistUpload(
@@ -102,17 +99,20 @@ export class OrganizationDocumentsService {
       throw error;
     }
 
-    if (persisted.replaced) {
-      await this.deleteStoredObjectBestEffort(
-        persisted.replaced.bucket,
-        persisted.replaced.storage_key,
-      );
+    if (persisted.cleanupId) {
+      await this.processCleanup(persisted.cleanupId);
     }
     return this.toDto(persisted.saved);
   }
 
-  async listMine(userId: string): Promise<OrganizationDocumentChecklistDto> {
-    const organization = await this.findForAdministratorOrThrow(userId);
+  async listMine(
+    userId: string,
+    organizationId: string,
+  ): Promise<OrganizationDocumentChecklistDto> {
+    const organization = await this.findForAdministratorOrThrow(
+      userId,
+      organizationId,
+    );
     return this.buildChecklist(
       organization,
       await this.findAll(organization.id),
@@ -131,9 +131,13 @@ export class OrganizationDocumentsService {
 
   async downloadMine(
     userId: string,
+    organizationId: string,
     documentType: OrganizationDocumentType,
   ): Promise<OrganizationDocumentDownloadDto> {
-    const organization = await this.findForAdministratorOrThrow(userId);
+    const organization = await this.findForAdministratorOrThrow(
+      userId,
+      organizationId,
+    );
     return this.createDownload(organization.id, documentType);
   }
 
@@ -147,12 +151,16 @@ export class OrganizationDocumentsService {
 
   async deleteMine(
     userId: string,
+    organizationId: string,
     documentType: OrganizationDocumentType,
   ): Promise<{ message: string }> {
-    const organization = await this.findForAdministratorOrThrow(userId);
+    const organization = await this.findForAdministratorOrThrow(
+      userId,
+      organizationId,
+    );
     this.assertDocumentTypeAllowed(organization, documentType);
 
-    const removed = await this.dataSource.transaction(async (manager) => {
+    const cleanupId = await this.dataSource.transaction(async (manager) => {
       const organizations = manager.withRepository(this.organizationRepository);
       const documents = manager.withRepository(this.documentRepository);
       const locked = await organizations.findOne({
@@ -167,14 +175,16 @@ export class OrganizationDocumentsService {
         organization.id,
         documentType,
       );
+      const cleanupId = await this.storageCleanup.enqueue(
+        manager,
+        document.bucket,
+        document.storage_key,
+      );
       await documents.remove(document);
-      return document;
+      return cleanupId;
     });
 
-    await this.deleteStoredObjectBestEffort(
-      removed.bucket,
-      removed.storage_key,
-    );
+    await this.processCleanup(cleanupId);
     return { message: 'organization document deleted successfully' };
   }
 
@@ -230,7 +240,14 @@ export class OrganizationDocumentsService {
           uploaded_by_user_id: userId,
         }),
       );
-      return { saved, replaced };
+      const cleanupId = replaced
+        ? await this.storageCleanup.enqueue(
+            manager,
+            replaced.bucket,
+            replaced.storage_key,
+          )
+        : null;
+      return { saved, cleanupId };
     });
   }
 
@@ -311,17 +328,13 @@ export class OrganizationDocumentsService {
 
   private async findForAdministratorOrThrow(
     userId: string,
+    organizationId: string,
   ): Promise<Organization> {
-    const administrator = await this.administratorRepository.findOne({
-      where: { user_id: userId },
-      relations: { organization: true },
-    });
-    if (!administrator?.organization) {
-      throw new NotFoundException(
-        'organization administrator profile not found',
-      );
-    }
-    return administrator.organization;
+    return findAdministrativeOrganization(
+      this.membershipRepository,
+      userId,
+      organizationId,
+    );
   }
 
   private async findOrganizationOrThrow(id: string): Promise<Organization> {
@@ -346,7 +359,24 @@ export class OrganizationDocumentsService {
     return document;
   }
 
-  private async deleteStoredObjectBestEffort(bucket: string, key: string) {
+  private async processCleanup(id: string): Promise<void> {
+    try {
+      await this.storageCleanup.process(id);
+    } catch {
+      this.logger.error('Organization document cleanup remains pending', {
+        id,
+      });
+      throw new InternalServerErrorException(
+        'Document object cleanup is incomplete.',
+      );
+    }
+  }
+
+  private async deleteStoredObjectBestEffort(
+    bucket: string,
+    key: string,
+    required = false,
+  ) {
     try {
       await this.storageService.deleteObject({ bucket, key });
     } catch (error) {
@@ -355,6 +385,10 @@ export class OrganizationDocumentsService {
         key,
         error,
       });
+      if (required)
+        throw new InternalServerErrorException(
+          'Document object cleanup is incomplete.',
+        );
     }
   }
 

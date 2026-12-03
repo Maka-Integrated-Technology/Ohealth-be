@@ -4,21 +4,23 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import * as bcrypt from 'bcrypt';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { DataSource, Repository } from 'typeorm';
 import { Logger } from 'winston';
 
 import * as sysMsg from '../../constants/system.messages';
+import { AuthService } from '../auth/auth.service';
 import { User } from '../user/entities/user.entity';
+import { AccountStatus } from '../user/enums/account-status.enum';
 
-import { ORGANIZATION_ADMIN_ROLE } from './constants/organization-role.constant';
 import { SetupOrganizationResponseDto } from './dto/organization-response.dto';
 import { SetupOrganizationDto } from './dto/organization-setup.dto';
 import { OrganizationAdmin } from './entities/organization-admin.entity';
+import { OrganizationMembership } from './entities/organization-membership.entity';
 import { Organization } from './entities/organization.entity';
+import { OrganizationMembershipRole } from './enums/organization-membership-role.enum';
+import { OrganizationMembershipStatus } from './enums/organization-membership-status.enum';
 import { OrganizationType } from './enums/organization-type.enum';
 import { OrganizationVerificationStatus } from './enums/organization-verification-status.enum';
 import {
@@ -31,7 +33,6 @@ import {
 @Injectable()
 export class OrganizationOnboardingService {
   private readonly logger: Logger;
-  private readonly saltRounds: number;
 
   constructor(
     @InjectRepository(Organization)
@@ -41,13 +42,12 @@ export class OrganizationOnboardingService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly dataSource: DataSource,
-    private readonly configService: ConfigService,
+    private readonly authService: AuthService,
     @Inject(WINSTON_MODULE_PROVIDER) baseLogger: Logger,
   ) {
     this.logger = baseLogger.child({
       context: OrganizationOnboardingService.name,
     });
-    this.saltRounds = Number(this.configService.get<string>('HASH_SALT', '10'));
   }
 
   async setupAdministrator(
@@ -56,9 +56,8 @@ export class OrganizationOnboardingService {
     const organization = this.normalizeOrganization(dto);
     const administrator = this.normalizeAdministrator(dto);
     const parsedName = this.parseFullName(administrator.fullName);
-    const hashedPassword = await bcrypt.hash(
+    const hashedPassword = await this.authService.hashNewPassword(
       administrator.password,
-      this.saltRounds,
     );
 
     const result = await this.createOrganizationAndAdministrator(
@@ -94,7 +93,7 @@ export class OrganizationOnboardingService {
         full_name: result.administrator.full_name,
         email: result.user.email,
         phone: result.administrator.phone,
-        roles: result.user.role,
+        membership_role: OrganizationMembershipRole.OWNER,
       },
     };
   }
@@ -156,9 +155,10 @@ export class OrganizationOnboardingService {
             last_name: parsedName.lastName,
             middle_name: parsedName.middleName,
             phone: administratorPayload.phone,
-            role: [ORGANIZATION_ADMIN_ROLE[organization.organization_type]],
-            is_active: true,
-            is_verified: true,
+            is_active: false,
+            is_verified: false,
+            account_status: AccountStatus.PENDING_VERIFICATION,
+            email_verified_at: null,
           }),
         );
         const administrator = await administrators.save(
@@ -170,7 +170,16 @@ export class OrganizationOnboardingService {
             is_primary: true,
           }),
         );
+        await manager.insert(OrganizationMembership, {
+          organization_id: organization.id,
+          user_id: user.id,
+          role: OrganizationMembershipRole.OWNER,
+          status: OrganizationMembershipStatus.ACTIVE,
+          permission_overrides: [],
+          joined_at: null,
+        });
 
+        await this.authService.queueProvisionedVerification(manager, user);
         return { organization, user, administrator };
       });
     } catch (error: unknown) {

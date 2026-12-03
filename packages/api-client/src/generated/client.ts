@@ -7,20 +7,6 @@ import { createCoreClient } from '../core/client.js';
 import type { ApiClientConfig, ApiHeaders } from '../core/types.js';
 import type { operations } from './schema.js';
 
-export type AuthController_activateAccountRequest = Readonly<{
-  readonly path: NonNullable<
-    operations['AuthController_activateAccount']['parameters']['path']
-  >;
-  readonly headers?: ApiHeaders;
-}>;
-export type AuthController_activateAccountResponse =
-  operations['AuthController_activateAccount']['responses'][200]['content']['application/json'];
-export type AuthController_activateAccountError =
-  | operations['AuthController_activateAccount']['responses'][401]['content']['application/json']
-  | operations['AuthController_activateAccount']['responses'][403]['content']['application/json']
-  | operations['AuthController_activateAccount']['responses'][404]['content']['application/json']
-  | operations['AuthController_activateAccount']['responses'][500]['content']['application/json'];
-
 export type AuthController_changePasswordRequest = Readonly<{
   readonly body: NonNullable<
     operations['AuthController_changePassword']['requestBody']
@@ -32,6 +18,7 @@ export type AuthController_changePasswordResponse =
 export type AuthController_changePasswordError =
   | operations['AuthController_changePassword']['responses'][400]['content']['application/json']
   | operations['AuthController_changePassword']['responses'][401]['content']['application/json']
+  | operations['AuthController_changePassword']['responses'][409]['content']['application/json']
   | operations['AuthController_changePassword']['responses'][500]['content']['application/json'];
 
 export type AuthController_forgotPasswordRequest = Readonly<{
@@ -41,10 +28,12 @@ export type AuthController_forgotPasswordRequest = Readonly<{
   readonly headers?: ApiHeaders;
 }>;
 export type AuthController_forgotPasswordResponse =
-  operations['AuthController_forgotPassword']['responses'][201]['content']['application/json'];
+  operations['AuthController_forgotPassword']['responses'][202]['content']['application/json'];
 export type AuthController_forgotPasswordError =
   | operations['AuthController_forgotPassword']['responses'][400]['content']['application/json']
-  | operations['AuthController_forgotPassword']['responses'][500]['content']['application/json'];
+  | operations['AuthController_forgotPassword']['responses'][429]['content']['application/json']
+  | operations['AuthController_forgotPassword']['responses'][500]['content']['application/json']
+  | operations['AuthController_forgotPassword']['responses'][503]['content']['application/json'];
 
 export type AuthController_getProfileRequest = Readonly<{
   readonly headers?: ApiHeaders;
@@ -55,18 +44,22 @@ export type AuthController_getProfileError =
   | operations['AuthController_getProfile']['responses'][401]['content']['application/json']
   | operations['AuthController_getProfile']['responses'][500]['content']['application/json'];
 
-export type AuthController_googleLoginRequest = Readonly<{
-  readonly body: NonNullable<
-    operations['AuthController_googleLogin']['requestBody']
-  >['content']['application/json'];
+export type AuthController_getRegistrationBootstrapRequest = Readonly<{
   readonly headers?: ApiHeaders;
 }>;
-export type AuthController_googleLoginResponse =
-  operations['AuthController_googleLogin']['responses'][200]['content']['application/json'];
-export type AuthController_googleLoginError =
-  | operations['AuthController_googleLogin']['responses'][400]['content']['application/json']
-  | operations['AuthController_googleLogin']['responses'][401]['content']['application/json']
-  | operations['AuthController_googleLogin']['responses'][500]['content']['application/json'];
+export type AuthController_getRegistrationBootstrapResponse =
+  operations['AuthController_getRegistrationBootstrap']['responses'][200]['content']['application/json'];
+export type AuthController_getRegistrationBootstrapError =
+  operations['AuthController_getRegistrationBootstrap']['responses'][500]['content']['application/json'];
+
+export type AuthController_listSessionsRequest = Readonly<{
+  readonly headers?: ApiHeaders;
+}>;
+export type AuthController_listSessionsResponse =
+  operations['AuthController_listSessions']['responses'][200]['content']['application/json'];
+export type AuthController_listSessionsError =
+  | operations['AuthController_listSessions']['responses'][401]['content']['application/json']
+  | operations['AuthController_listSessions']['responses'][500]['content']['application/json'];
 
 export type AuthController_loginRequest = Readonly<{
   readonly body: NonNullable<
@@ -79,7 +72,9 @@ export type AuthController_loginResponse =
 export type AuthController_loginError =
   | operations['AuthController_login']['responses'][400]['content']['application/json']
   | operations['AuthController_login']['responses'][401]['content']['application/json']
-  | operations['AuthController_login']['responses'][500]['content']['application/json'];
+  | operations['AuthController_login']['responses'][429]['content']['application/json']
+  | operations['AuthController_login']['responses'][500]['content']['application/json']
+  | operations['AuthController_login']['responses'][503]['content']['application/json'];
 
 export type AuthController_logoutRequest = Readonly<{
   readonly body: NonNullable<
@@ -107,6 +102,34 @@ export type AuthController_refreshTokenError =
   | operations['AuthController_refreshToken']['responses'][401]['content']['application/json']
   | operations['AuthController_refreshToken']['responses'][500]['content']['application/json'];
 
+export type AuthController_resendLoginRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['AuthController_resendLogin']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type AuthController_resendLoginResponse =
+  operations['AuthController_resendLogin']['responses'][200]['content']['application/json'];
+export type AuthController_resendLoginError =
+  | operations['AuthController_resendLogin']['responses'][400]['content']['application/json']
+  | operations['AuthController_resendLogin']['responses'][429]['content']['application/json']
+  | operations['AuthController_resendLogin']['responses'][500]['content']['application/json']
+  | operations['AuthController_resendLogin']['responses'][503]['content']['application/json'];
+
+export type AuthController_resendRecoveryRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['AuthController_resendRecovery']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type AuthController_resendRecoveryResponse =
+  operations['AuthController_resendRecovery']['responses'][200]['content']['application/json'];
+export type AuthController_resendRecoveryError =
+  | operations['AuthController_resendRecovery']['responses'][400]['content']['application/json']
+  | operations['AuthController_resendRecovery']['responses'][429]['content']['application/json']
+  | operations['AuthController_resendRecovery']['responses'][500]['content']['application/json']
+  | operations['AuthController_resendRecovery']['responses'][503]['content']['application/json'];
+
 export type AuthController_resendVerificationRequest = Readonly<{
   readonly body: NonNullable<
     operations['AuthController_resendVerification']['requestBody']
@@ -117,7 +140,9 @@ export type AuthController_resendVerificationResponse =
   operations['AuthController_resendVerification']['responses'][200]['content']['application/json'];
 export type AuthController_resendVerificationError =
   | operations['AuthController_resendVerification']['responses'][400]['content']['application/json']
-  | operations['AuthController_resendVerification']['responses'][500]['content']['application/json'];
+  | operations['AuthController_resendVerification']['responses'][429]['content']['application/json']
+  | operations['AuthController_resendVerification']['responses'][500]['content']['application/json']
+  | operations['AuthController_resendVerification']['responses'][503]['content']['application/json'];
 
 export type AuthController_resetPasswordRequest = Readonly<{
   readonly body: NonNullable<
@@ -131,7 +156,32 @@ export type AuthController_resetPasswordError =
   | operations['AuthController_resetPassword']['responses'][400]['content']['application/json']
   | operations['AuthController_resetPassword']['responses'][500]['content']['application/json'];
 
+export type AuthController_revokeAllSessionsRequest = Readonly<{
+  readonly headers?: ApiHeaders;
+}>;
+export type AuthController_revokeAllSessionsResponse =
+  operations['AuthController_revokeAllSessions']['responses'][200]['content']['application/json'];
+export type AuthController_revokeAllSessionsError =
+  | operations['AuthController_revokeAllSessions']['responses'][401]['content']['application/json']
+  | operations['AuthController_revokeAllSessions']['responses'][500]['content']['application/json'];
+
+export type AuthController_revokeSessionRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['AuthController_revokeSession']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type AuthController_revokeSessionResponse =
+  operations['AuthController_revokeSession']['responses'][200]['content']['application/json'];
+export type AuthController_revokeSessionError =
+  | operations['AuthController_revokeSession']['responses'][400]['content']['application/json']
+  | operations['AuthController_revokeSession']['responses'][401]['content']['application/json']
+  | operations['AuthController_revokeSession']['responses'][500]['content']['application/json'];
+
 export type AuthController_signupRequest = Readonly<{
+  readonly headerParameters?: NonNullable<
+    operations['AuthController_signup']['parameters']['header']
+  >;
   readonly body: NonNullable<
     operations['AuthController_signup']['requestBody']
   >['content']['application/json'];
@@ -142,7 +192,22 @@ export type AuthController_signupResponse =
 export type AuthController_signupError =
   | operations['AuthController_signup']['responses'][400]['content']['application/json']
   | operations['AuthController_signup']['responses'][409]['content']['application/json']
-  | operations['AuthController_signup']['responses'][500]['content']['application/json'];
+  | operations['AuthController_signup']['responses'][500]['content']['application/json']
+  | operations['AuthController_signup']['responses'][503]['content']['application/json'];
+
+export type AuthController_updateProfessionalProfileRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['AuthController_updateProfessionalProfile']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type AuthController_updateProfessionalProfileResponse =
+  operations['AuthController_updateProfessionalProfile']['responses'][200]['content']['application/json'];
+export type AuthController_updateProfessionalProfileError =
+  | operations['AuthController_updateProfessionalProfile']['responses'][400]['content']['application/json']
+  | operations['AuthController_updateProfessionalProfile']['responses'][401]['content']['application/json']
+  | operations['AuthController_updateProfessionalProfile']['responses'][403]['content']['application/json']
+  | operations['AuthController_updateProfessionalProfile']['responses'][500]['content']['application/json'];
 
 export type AuthController_updateProfileRequest = Readonly<{
   readonly body: NonNullable<
@@ -157,6 +222,30 @@ export type AuthController_updateProfileError =
   | operations['AuthController_updateProfile']['responses'][401]['content']['application/json']
   | operations['AuthController_updateProfile']['responses'][500]['content']['application/json'];
 
+export type AuthController_verifyLoginRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['AuthController_verifyLogin']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type AuthController_verifyLoginResponse =
+  operations['AuthController_verifyLogin']['responses'][200]['content']['application/json'];
+export type AuthController_verifyLoginError =
+  | operations['AuthController_verifyLogin']['responses'][400]['content']['application/json']
+  | operations['AuthController_verifyLogin']['responses'][500]['content']['application/json'];
+
+export type AuthController_verifyMfaLoginRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['AuthController_verifyMfaLogin']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type AuthController_verifyMfaLoginResponse =
+  operations['AuthController_verifyMfaLogin']['responses'][200]['content']['application/json'];
+export type AuthController_verifyMfaLoginError =
+  | operations['AuthController_verifyMfaLogin']['responses'][400]['content']['application/json']
+  | operations['AuthController_verifyMfaLogin']['responses'][500]['content']['application/json'];
+
 export type AuthController_verifySignupRequest = Readonly<{
   readonly body: NonNullable<
     operations['AuthController_verifySignup']['requestBody']
@@ -167,7 +256,6 @@ export type AuthController_verifySignupResponse =
   operations['AuthController_verifySignup']['responses'][200]['content']['application/json'];
 export type AuthController_verifySignupError =
   | operations['AuthController_verifySignup']['responses'][400]['content']['application/json']
-  | operations['AuthController_verifySignup']['responses'][404]['content']['application/json']
   | operations['AuthController_verifySignup']['responses'][500]['content']['application/json'];
 
 export type BookingController_cancelRequest = Readonly<{
@@ -216,6 +304,132 @@ export type BookingController_findOneError =
   | operations['BookingController_findOne']['responses'][401]['content']['application/json']
   | operations['BookingController_findOne']['responses'][500]['content']['application/json'];
 
+export type BrowserSessionController_completeGoogleRequest = Readonly<{
+  readonly headerParameters: Omit<
+    NonNullable<
+      operations['BrowserSessionController_completeGoogle']['parameters']['header']
+    >,
+    'Origin'
+  >;
+  readonly body: NonNullable<
+    operations['BrowserSessionController_completeGoogle']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type BrowserSessionController_completeGoogleResponse =
+  | operations['BrowserSessionController_completeGoogle']['responses'][200]['content']['application/json']
+  | operations['BrowserSessionController_completeGoogle']['responses'][202]['content']['application/json'];
+export type BrowserSessionController_completeGoogleError =
+  | operations['BrowserSessionController_completeGoogle']['responses'][400]['content']['application/json']
+  | operations['BrowserSessionController_completeGoogle']['responses'][401]['content']['application/json']
+  | operations['BrowserSessionController_completeGoogle']['responses'][403]['content']['application/json']
+  | operations['BrowserSessionController_completeGoogle']['responses'][409]['content']['application/json']
+  | operations['BrowserSessionController_completeGoogle']['responses'][415]['content']['application/json']
+  | operations['BrowserSessionController_completeGoogle']['responses'][429]['content']['application/json']
+  | operations['BrowserSessionController_completeGoogle']['responses'][500]['content']['application/json']
+  | operations['BrowserSessionController_completeGoogle']['responses'][503]['content']['application/json'];
+
+export type BrowserSessionController_logoutRequest = Readonly<{
+  readonly headerParameters: Omit<
+    NonNullable<
+      operations['BrowserSessionController_logout']['parameters']['header']
+    >,
+    'Origin'
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type BrowserSessionController_logoutResponse =
+  operations['BrowserSessionController_logout']['responses'][200]['content']['application/json'];
+export type BrowserSessionController_logoutError =
+  | operations['BrowserSessionController_logout']['responses'][400]['content']['application/json']
+  | operations['BrowserSessionController_logout']['responses'][401]['content']['application/json']
+  | operations['BrowserSessionController_logout']['responses'][403]['content']['application/json']
+  | operations['BrowserSessionController_logout']['responses'][415]['content']['application/json']
+  | operations['BrowserSessionController_logout']['responses'][500]['content']['application/json']
+  | operations['BrowserSessionController_logout']['responses'][503]['content']['application/json'];
+
+export type BrowserSessionController_refreshRequest = Readonly<{
+  readonly headerParameters: Omit<
+    NonNullable<
+      operations['BrowserSessionController_refresh']['parameters']['header']
+    >,
+    'Origin'
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type BrowserSessionController_refreshResponse =
+  operations['BrowserSessionController_refresh']['responses'][200]['content']['application/json'];
+export type BrowserSessionController_refreshError =
+  | operations['BrowserSessionController_refresh']['responses'][400]['content']['application/json']
+  | operations['BrowserSessionController_refresh']['responses'][401]['content']['application/json']
+  | operations['BrowserSessionController_refresh']['responses'][403]['content']['application/json']
+  | operations['BrowserSessionController_refresh']['responses'][415]['content']['application/json']
+  | operations['BrowserSessionController_refresh']['responses'][500]['content']['application/json']
+  | operations['BrowserSessionController_refresh']['responses'][503]['content']['application/json'];
+
+export type BrowserSessionController_verifyLoginRequest = Readonly<{
+  readonly headerParameters: Omit<
+    NonNullable<
+      operations['BrowserSessionController_verifyLogin']['parameters']['header']
+    >,
+    'Origin'
+  >;
+  readonly body: NonNullable<
+    operations['BrowserSessionController_verifyLogin']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type BrowserSessionController_verifyLoginResponse =
+  operations['BrowserSessionController_verifyLogin']['responses'][200]['content']['application/json'];
+export type BrowserSessionController_verifyLoginError =
+  | operations['BrowserSessionController_verifyLogin']['responses'][400]['content']['application/json']
+  | operations['BrowserSessionController_verifyLogin']['responses'][403]['content']['application/json']
+  | operations['BrowserSessionController_verifyLogin']['responses'][415]['content']['application/json']
+  | operations['BrowserSessionController_verifyLogin']['responses'][500]['content']['application/json']
+  | operations['BrowserSessionController_verifyLogin']['responses'][503]['content']['application/json'];
+
+export type BrowserSessionController_verifyMfaLoginRequest = Readonly<{
+  readonly headerParameters: Omit<
+    NonNullable<
+      operations['BrowserSessionController_verifyMfaLogin']['parameters']['header']
+    >,
+    'Origin'
+  >;
+  readonly body: NonNullable<
+    operations['BrowserSessionController_verifyMfaLogin']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type BrowserSessionController_verifyMfaLoginResponse =
+  operations['BrowserSessionController_verifyMfaLogin']['responses'][200]['content']['application/json'];
+export type BrowserSessionController_verifyMfaLoginError =
+  | operations['BrowserSessionController_verifyMfaLogin']['responses'][400]['content']['application/json']
+  | operations['BrowserSessionController_verifyMfaLogin']['responses'][403]['content']['application/json']
+  | operations['BrowserSessionController_verifyMfaLogin']['responses'][415]['content']['application/json']
+  | operations['BrowserSessionController_verifyMfaLogin']['responses'][500]['content']['application/json']
+  | operations['BrowserSessionController_verifyMfaLogin']['responses'][503]['content']['application/json'];
+
+export type BrowserSessionController_verifySignupRequest = Readonly<{
+  readonly headerParameters: Omit<
+    NonNullable<
+      operations['BrowserSessionController_verifySignup']['parameters']['header']
+    >,
+    'Origin'
+  >;
+  readonly body: NonNullable<
+    operations['BrowserSessionController_verifySignup']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type BrowserSessionController_verifySignupResponse =
+  operations['BrowserSessionController_verifySignup']['responses'][200]['content']['application/json'];
+export type BrowserSessionController_verifySignupError =
+  | operations['BrowserSessionController_verifySignup']['responses'][400]['content']['application/json']
+  | operations['BrowserSessionController_verifySignup']['responses'][403]['content']['application/json']
+  | operations['BrowserSessionController_verifySignup']['responses'][415]['content']['application/json']
+  | operations['BrowserSessionController_verifySignup']['responses'][500]['content']['application/json']
+  | operations['BrowserSessionController_verifySignup']['responses'][503]['content']['application/json'];
+
 export type ChatController_getHistoryRequest = Readonly<{
   readonly headers?: ApiHeaders;
 }>;
@@ -238,6 +452,53 @@ export type ChatController_sendMessageError =
   | operations['ChatController_sendMessage']['responses'][401]['content']['application/json']
   | operations['ChatController_sendMessage']['responses'][500]['content']['application/json']
   | operations['ChatController_sendMessage']['responses'][502]['content']['application/json'];
+
+export type EmailChangeController_beginRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['EmailChangeController_begin']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type EmailChangeController_beginResponse =
+  operations['EmailChangeController_begin']['responses'][200]['content']['application/json'];
+export type EmailChangeController_beginError =
+  | operations['EmailChangeController_begin']['responses'][400]['content']['application/json']
+  | operations['EmailChangeController_begin']['responses'][401]['content']['application/json']
+  | operations['EmailChangeController_begin']['responses'][403]['content']['application/json']
+  | operations['EmailChangeController_begin']['responses'][429]['content']['application/json']
+  | operations['EmailChangeController_begin']['responses'][500]['content']['application/json']
+  | operations['EmailChangeController_begin']['responses'][503]['content']['application/json'];
+
+export type EmailChangeController_confirmRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['EmailChangeController_confirm']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type EmailChangeController_confirmResponse =
+  operations['EmailChangeController_confirm']['responses'][200]['content']['application/json'];
+export type EmailChangeController_confirmError =
+  | operations['EmailChangeController_confirm']['responses'][400]['content']['application/json']
+  | operations['EmailChangeController_confirm']['responses'][401]['content']['application/json']
+  | operations['EmailChangeController_confirm']['responses'][403]['content']['application/json']
+  | operations['EmailChangeController_confirm']['responses'][429]['content']['application/json']
+  | operations['EmailChangeController_confirm']['responses'][500]['content']['application/json'];
+
+export type EmailChangeController_resendRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['EmailChangeController_resend']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type EmailChangeController_resendResponse =
+  operations['EmailChangeController_resend']['responses'][200]['content']['application/json'];
+export type EmailChangeController_resendError =
+  | operations['EmailChangeController_resend']['responses'][400]['content']['application/json']
+  | operations['EmailChangeController_resend']['responses'][401]['content']['application/json']
+  | operations['EmailChangeController_resend']['responses'][403]['content']['application/json']
+  | operations['EmailChangeController_resend']['responses'][429]['content']['application/json']
+  | operations['EmailChangeController_resend']['responses'][500]['content']['application/json']
+  | operations['EmailChangeController_resend']['responses'][503]['content']['application/json'];
 
 export type LaboratoryAuthController_setupAdministratorRequest = Readonly<{
   readonly body: NonNullable<
@@ -269,6 +530,9 @@ export type LaboratoryPostApprovalController_acceptStaffInvitationError =
   | operations['LaboratoryPostApprovalController_acceptStaffInvitation']['responses'][500]['content']['application/json'];
 
 export type LaboratoryPostApprovalController_createTestRequest = Readonly<{
+  readonly headerParameters: NonNullable<
+    operations['LaboratoryPostApprovalController_createTest']['parameters']['header']
+  >;
   readonly body: NonNullable<
     operations['LaboratoryPostApprovalController_createTest']['requestBody']
   >['content']['application/json'];
@@ -284,6 +548,9 @@ export type LaboratoryPostApprovalController_createTestError =
   | operations['LaboratoryPostApprovalController_createTest']['responses'][500]['content']['application/json'];
 
 export type LaboratoryPostApprovalController_inviteStaffRequest = Readonly<{
+  readonly headerParameters: NonNullable<
+    operations['LaboratoryPostApprovalController_inviteStaff']['parameters']['header']
+  >;
   readonly body: NonNullable<
     operations['LaboratoryPostApprovalController_inviteStaff']['requestBody']
   >['content']['application/json'];
@@ -300,6 +567,9 @@ export type LaboratoryPostApprovalController_inviteStaffError =
 
 export type LaboratoryPostApprovalController_listOperatingHoursRequest =
   Readonly<{
+    readonly headerParameters: NonNullable<
+      operations['LaboratoryPostApprovalController_listOperatingHours']['parameters']['header']
+    >;
     readonly headers?: ApiHeaders;
   }>;
 export type LaboratoryPostApprovalController_listOperatingHoursResponse =
@@ -310,6 +580,9 @@ export type LaboratoryPostApprovalController_listOperatingHoursError =
   | operations['LaboratoryPostApprovalController_listOperatingHours']['responses'][500]['content']['application/json'];
 
 export type LaboratoryPostApprovalController_listStaffRequest = Readonly<{
+  readonly headerParameters: NonNullable<
+    operations['LaboratoryPostApprovalController_listStaff']['parameters']['header']
+  >;
   readonly headers?: ApiHeaders;
 }>;
 export type LaboratoryPostApprovalController_listStaffResponse =
@@ -320,6 +593,9 @@ export type LaboratoryPostApprovalController_listStaffError =
   | operations['LaboratoryPostApprovalController_listStaff']['responses'][500]['content']['application/json'];
 
 export type LaboratoryPostApprovalController_listTestsRequest = Readonly<{
+  readonly headerParameters: NonNullable<
+    operations['LaboratoryPostApprovalController_listTests']['parameters']['header']
+  >;
   readonly headers?: ApiHeaders;
 }>;
 export type LaboratoryPostApprovalController_listTestsResponse =
@@ -331,6 +607,9 @@ export type LaboratoryPostApprovalController_listTestsError =
 
 export type LaboratoryPostApprovalController_setOperatingHoursRequest =
   Readonly<{
+    readonly headerParameters: NonNullable<
+      operations['LaboratoryPostApprovalController_setOperatingHours']['parameters']['header']
+    >;
     readonly body: NonNullable<
       operations['LaboratoryPostApprovalController_setOperatingHours']['requestBody']
     >['content']['application/json'];
@@ -347,6 +626,9 @@ export type LaboratoryPostApprovalController_setOperatingHoursError =
 export type LaboratoryPostApprovalController_updateTestRequest = Readonly<{
   readonly path: NonNullable<
     operations['LaboratoryPostApprovalController_updateTest']['parameters']['path']
+  >;
+  readonly headerParameters: NonNullable<
+    operations['LaboratoryPostApprovalController_updateTest']['parameters']['header']
   >;
   readonly body: NonNullable<
     operations['LaboratoryPostApprovalController_updateTest']['requestBody']
@@ -368,6 +650,9 @@ export type LaboratoryVerificationDocumentsController_deleteMyDocumentRequest =
     readonly path: NonNullable<
       operations['LaboratoryVerificationDocumentsController_deleteMyDocument']['parameters']['path']
     >;
+    readonly headerParameters: NonNullable<
+      operations['LaboratoryVerificationDocumentsController_deleteMyDocument']['parameters']['header']
+    >;
     readonly headers?: ApiHeaders;
   }>;
 export type LaboratoryVerificationDocumentsController_deleteMyDocumentResponse =
@@ -387,15 +672,17 @@ export type LaboratoryVerificationDocumentsController_downloadLaboratoryDocument
 export type LaboratoryVerificationDocumentsController_downloadLaboratoryDocumentResponse =
   operations['LaboratoryVerificationDocumentsController_downloadLaboratoryDocument']['responses'][200]['content']['application/json'];
 export type LaboratoryVerificationDocumentsController_downloadLaboratoryDocumentError =
-
-    | operations['LaboratoryVerificationDocumentsController_downloadLaboratoryDocument']['responses'][401]['content']['application/json']
-    | operations['LaboratoryVerificationDocumentsController_downloadLaboratoryDocument']['responses'][404]['content']['application/json']
-    | operations['LaboratoryVerificationDocumentsController_downloadLaboratoryDocument']['responses'][500]['content']['application/json'];
+  | operations['LaboratoryVerificationDocumentsController_downloadLaboratoryDocument']['responses'][401]['content']['application/json']
+  | operations['LaboratoryVerificationDocumentsController_downloadLaboratoryDocument']['responses'][404]['content']['application/json']
+  | operations['LaboratoryVerificationDocumentsController_downloadLaboratoryDocument']['responses'][500]['content']['application/json'];
 
 export type LaboratoryVerificationDocumentsController_downloadMyDocumentRequest =
   Readonly<{
     readonly path: NonNullable<
       operations['LaboratoryVerificationDocumentsController_downloadMyDocument']['parameters']['path']
+    >;
+    readonly headerParameters: NonNullable<
+      operations['LaboratoryVerificationDocumentsController_downloadMyDocument']['parameters']['header']
     >;
     readonly headers?: ApiHeaders;
   }>;
@@ -416,12 +703,14 @@ export type LaboratoryVerificationDocumentsController_listLaboratoryDocumentsReq
 export type LaboratoryVerificationDocumentsController_listLaboratoryDocumentsResponse =
   operations['LaboratoryVerificationDocumentsController_listLaboratoryDocuments']['responses'][200]['content']['application/json'];
 export type LaboratoryVerificationDocumentsController_listLaboratoryDocumentsError =
-
-    | operations['LaboratoryVerificationDocumentsController_listLaboratoryDocuments']['responses'][401]['content']['application/json']
-    | operations['LaboratoryVerificationDocumentsController_listLaboratoryDocuments']['responses'][500]['content']['application/json'];
+  | operations['LaboratoryVerificationDocumentsController_listLaboratoryDocuments']['responses'][401]['content']['application/json']
+  | operations['LaboratoryVerificationDocumentsController_listLaboratoryDocuments']['responses'][500]['content']['application/json'];
 
 export type LaboratoryVerificationDocumentsController_listMyDocumentsRequest =
   Readonly<{
+    readonly headerParameters: NonNullable<
+      operations['LaboratoryVerificationDocumentsController_listMyDocuments']['parameters']['header']
+    >;
     readonly headers?: ApiHeaders;
   }>;
 export type LaboratoryVerificationDocumentsController_listMyDocumentsResponse =
@@ -434,6 +723,9 @@ export type LaboratoryVerificationDocumentsController_uploadMyDocumentRequest =
   Readonly<{
     readonly path: NonNullable<
       operations['LaboratoryVerificationDocumentsController_uploadMyDocument']['parameters']['path']
+    >;
+    readonly headerParameters: NonNullable<
+      operations['LaboratoryVerificationDocumentsController_uploadMyDocument']['parameters']['header']
     >;
     readonly body: NonNullable<
       operations['LaboratoryVerificationDocumentsController_uploadMyDocument']['requestBody']
@@ -480,6 +772,9 @@ export type LaboratoryVerificationStatusController_getLaboratoryStatusError =
 
 export type LaboratoryVerificationStatusController_getMyStatusRequest =
   Readonly<{
+    readonly headerParameters: NonNullable<
+      operations['LaboratoryVerificationStatusController_getMyStatus']['parameters']['header']
+    >;
     readonly headers?: ApiHeaders;
   }>;
 export type LaboratoryVerificationStatusController_getMyStatusResponse =
@@ -539,6 +834,9 @@ export type LaboratoryVerificationStatusController_rejectError =
 
 export type LaboratoryVerificationStatusController_submitMyVerificationRequest =
   Readonly<{
+    readonly headerParameters: NonNullable<
+      operations['LaboratoryVerificationStatusController_submitMyVerification']['parameters']['header']
+    >;
     readonly headers?: ApiHeaders;
   }>;
 export type LaboratoryVerificationStatusController_submitMyVerificationResponse =
@@ -548,6 +846,64 @@ export type LaboratoryVerificationStatusController_submitMyVerificationError =
   | operations['LaboratoryVerificationStatusController_submitMyVerification']['responses'][401]['content']['application/json']
   | operations['LaboratoryVerificationStatusController_submitMyVerification']['responses'][404]['content']['application/json']
   | operations['LaboratoryVerificationStatusController_submitMyVerification']['responses'][500]['content']['application/json'];
+
+export type OAuthController_completeRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['OAuthController_complete']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type OAuthController_completeResponse =
+  | operations['OAuthController_complete']['responses'][200]['content']['application/json']
+  | operations['OAuthController_complete']['responses'][202]['content']['application/json'];
+export type OAuthController_completeError =
+  | operations['OAuthController_complete']['responses'][400]['content']['application/json']
+  | operations['OAuthController_complete']['responses'][401]['content']['application/json']
+  | operations['OAuthController_complete']['responses'][409]['content']['application/json']
+  | operations['OAuthController_complete']['responses'][429]['content']['application/json']
+  | operations['OAuthController_complete']['responses'][500]['content']['application/json']
+  | operations['OAuthController_complete']['responses'][503]['content']['application/json'];
+
+export type OAuthController_startRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['OAuthController_start']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type OAuthController_startResponse =
+  operations['OAuthController_start']['responses'][201]['content']['application/json'];
+export type OAuthController_startError =
+  | operations['OAuthController_start']['responses'][400]['content']['application/json']
+  | operations['OAuthController_start']['responses'][401]['content']['application/json']
+  | operations['OAuthController_start']['responses'][409]['content']['application/json']
+  | operations['OAuthController_start']['responses'][422]['content']['application/json']
+  | operations['OAuthController_start']['responses'][429]['content']['application/json']
+  | operations['OAuthController_start']['responses'][500]['content']['application/json']
+  | operations['OAuthController_start']['responses'][503]['content']['application/json'];
+
+export type OAuthController_startLinkRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['OAuthController_startLink']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type OAuthController_startLinkResponse =
+  operations['OAuthController_startLink']['responses'][201]['content']['application/json'];
+export type OAuthController_startLinkError =
+  | operations['OAuthController_startLink']['responses'][400]['content']['application/json']
+  | operations['OAuthController_startLink']['responses'][401]['content']['application/json']
+  | operations['OAuthController_startLink']['responses'][500]['content']['application/json']
+  | operations['OAuthController_startLink']['responses'][503]['content']['application/json'];
+
+export type OAuthController_unlinkRequest = Readonly<{
+  readonly headers?: ApiHeaders;
+}>;
+export type OAuthController_unlinkResponse =
+  operations['OAuthController_unlink']['responses'][200]['content']['application/json'];
+export type OAuthController_unlinkError =
+  | operations['OAuthController_unlink']['responses'][401]['content']['application/json']
+  | operations['OAuthController_unlink']['responses'][409]['content']['application/json']
+  | operations['OAuthController_unlink']['responses'][500]['content']['application/json'];
 
 export type OrganizationController_approveRequest = Readonly<{
   readonly path: NonNullable<
@@ -565,6 +921,9 @@ export type OrganizationController_approveError =
 export type OrganizationController_deleteMineRequest = Readonly<{
   readonly path: NonNullable<
     operations['OrganizationController_deleteMine']['parameters']['path']
+  >;
+  readonly headerParameters: NonNullable<
+    operations['OrganizationController_deleteMine']['parameters']['header']
   >;
   readonly headers?: ApiHeaders;
 }>;
@@ -592,6 +951,9 @@ export type OrganizationController_downloadMineRequest = Readonly<{
   readonly path: NonNullable<
     operations['OrganizationController_downloadMine']['parameters']['path']
   >;
+  readonly headerParameters: NonNullable<
+    operations['OrganizationController_downloadMine']['parameters']['header']
+  >;
   readonly headers?: ApiHeaders;
 }>;
 export type OrganizationController_downloadMineResponse =
@@ -602,6 +964,9 @@ export type OrganizationController_downloadMineError =
   | operations['OrganizationController_downloadMine']['responses'][500]['content']['application/json'];
 
 export type OrganizationController_getMyStatusRequest = Readonly<{
+  readonly headerParameters: NonNullable<
+    operations['OrganizationController_getMyStatus']['parameters']['header']
+  >;
   readonly headers?: ApiHeaders;
 }>;
 export type OrganizationController_getMyStatusResponse =
@@ -660,6 +1025,9 @@ export type OrganizationController_listHistoryError =
   | operations['OrganizationController_listHistory']['responses'][500]['content']['application/json'];
 
 export type OrganizationController_listMineRequest = Readonly<{
+  readonly headerParameters: NonNullable<
+    operations['OrganizationController_listMine']['parameters']['header']
+  >;
   readonly headers?: ApiHeaders;
 }>;
 export type OrganizationController_listMineResponse =
@@ -713,6 +1081,9 @@ export type OrganizationController_setupError =
   | operations['OrganizationController_setup']['responses'][500]['content']['application/json'];
 
 export type OrganizationController_submitMineRequest = Readonly<{
+  readonly headerParameters: NonNullable<
+    operations['OrganizationController_submitMine']['parameters']['header']
+  >;
   readonly headers?: ApiHeaders;
 }>;
 export type OrganizationController_submitMineResponse =
@@ -726,6 +1097,9 @@ export type OrganizationController_uploadMineRequest = Readonly<{
   readonly path: NonNullable<
     operations['OrganizationController_uploadMine']['parameters']['path']
   >;
+  readonly headerParameters: NonNullable<
+    operations['OrganizationController_uploadMine']['parameters']['header']
+  >;
   readonly body: NonNullable<
     operations['OrganizationController_uploadMine']['requestBody']
   >['content']['multipart/form-data'];
@@ -738,19 +1112,6 @@ export type OrganizationController_uploadMineError =
   | operations['OrganizationController_uploadMine']['responses'][401]['content']['application/json']
   | operations['OrganizationController_uploadMine']['responses'][403]['content']['application/json']
   | operations['OrganizationController_uploadMine']['responses'][500]['content']['application/json'];
-
-export type PharmacyController_registerRequest = Readonly<{
-  readonly body: NonNullable<
-    operations['PharmacyController_register']['requestBody']
-  >['content']['application/json'];
-  readonly headers?: ApiHeaders;
-}>;
-export type PharmacyController_registerResponse =
-  operations['PharmacyController_register']['responses'][201]['content']['application/json'];
-export type PharmacyController_registerError =
-  | operations['PharmacyController_register']['responses'][400]['content']['application/json']
-  | operations['PharmacyController_register']['responses'][409]['content']['application/json']
-  | operations['PharmacyController_register']['responses'][500]['content']['application/json'];
 
 export type ProfessionalController_acceptMyBookingRequest = Readonly<{
   readonly path: NonNullable<
@@ -1038,9 +1399,8 @@ export type ProfessionalVerificationDocumentsController_downloadMyDocumentReques
 export type ProfessionalVerificationDocumentsController_downloadMyDocumentResponse =
   operations['ProfessionalVerificationDocumentsController_downloadMyDocument']['responses'][200]['content']['application/json'];
 export type ProfessionalVerificationDocumentsController_downloadMyDocumentError =
-
-    | operations['ProfessionalVerificationDocumentsController_downloadMyDocument']['responses'][401]['content']['application/json']
-    | operations['ProfessionalVerificationDocumentsController_downloadMyDocument']['responses'][500]['content']['application/json'];
+  | operations['ProfessionalVerificationDocumentsController_downloadMyDocument']['responses'][401]['content']['application/json']
+  | operations['ProfessionalVerificationDocumentsController_downloadMyDocument']['responses'][500]['content']['application/json'];
 
 export type ProfessionalVerificationDocumentsController_downloadProfessionalDocumentRequest =
   Readonly<{
@@ -1052,9 +1412,8 @@ export type ProfessionalVerificationDocumentsController_downloadProfessionalDocu
 export type ProfessionalVerificationDocumentsController_downloadProfessionalDocumentResponse =
   operations['ProfessionalVerificationDocumentsController_downloadProfessionalDocument']['responses'][200]['content']['application/json'];
 export type ProfessionalVerificationDocumentsController_downloadProfessionalDocumentError =
-
-    | operations['ProfessionalVerificationDocumentsController_downloadProfessionalDocument']['responses'][401]['content']['application/json']
-    | operations['ProfessionalVerificationDocumentsController_downloadProfessionalDocument']['responses'][500]['content']['application/json'];
+  | operations['ProfessionalVerificationDocumentsController_downloadProfessionalDocument']['responses'][401]['content']['application/json']
+  | operations['ProfessionalVerificationDocumentsController_downloadProfessionalDocument']['responses'][500]['content']['application/json'];
 
 export type ProfessionalVerificationDocumentsController_listMyDocumentsRequest =
   Readonly<{
@@ -1076,9 +1435,8 @@ export type ProfessionalVerificationDocumentsController_listProfessionalDocument
 export type ProfessionalVerificationDocumentsController_listProfessionalDocumentsResponse =
   operations['ProfessionalVerificationDocumentsController_listProfessionalDocuments']['responses'][200]['content']['application/json'];
 export type ProfessionalVerificationDocumentsController_listProfessionalDocumentsError =
-
-    | operations['ProfessionalVerificationDocumentsController_listProfessionalDocuments']['responses'][401]['content']['application/json']
-    | operations['ProfessionalVerificationDocumentsController_listProfessionalDocuments']['responses'][500]['content']['application/json'];
+  | operations['ProfessionalVerificationDocumentsController_listProfessionalDocuments']['responses'][401]['content']['application/json']
+  | operations['ProfessionalVerificationDocumentsController_listProfessionalDocuments']['responses'][500]['content']['application/json'];
 
 export type ProfessionalVerificationDocumentsController_uploadMyDocumentRequest =
   Readonly<{
@@ -1149,6 +1507,121 @@ export type ProfessionalVerificationStatusController_verifyError =
   | operations['ProfessionalVerificationStatusController_verify']['responses'][401]['content']['application/json']
   | operations['ProfessionalVerificationStatusController_verify']['responses'][500]['content']['application/json'];
 
+export type ProfilePhotoController_getRequest = Readonly<{
+  readonly headers?: ApiHeaders;
+}>;
+export type ProfilePhotoController_getResponse =
+  operations['ProfilePhotoController_get']['responses'][200]['content']['application/json'];
+export type ProfilePhotoController_getError =
+  | operations['ProfilePhotoController_get']['responses'][401]['content']['application/json']
+  | operations['ProfilePhotoController_get']['responses'][403]['content']['application/json']
+  | operations['ProfilePhotoController_get']['responses'][404]['content']['application/json']
+  | operations['ProfilePhotoController_get']['responses'][500]['content']['application/json'];
+
+export type ProfilePhotoController_removeRequest = Readonly<{
+  readonly headers?: ApiHeaders;
+}>;
+export type ProfilePhotoController_removeResponse =
+  operations['ProfilePhotoController_remove']['responses'][202]['content']['application/json'];
+export type ProfilePhotoController_removeError =
+  | operations['ProfilePhotoController_remove']['responses'][401]['content']['application/json']
+  | operations['ProfilePhotoController_remove']['responses'][403]['content']['application/json']
+  | operations['ProfilePhotoController_remove']['responses'][500]['content']['application/json'];
+
+export type ProfilePhotoController_uploadRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['ProfilePhotoController_upload']['requestBody']
+  >['content']['multipart/form-data'];
+  readonly headers?: ApiHeaders;
+}>;
+export type ProfilePhotoController_uploadResponse =
+  operations['ProfilePhotoController_upload']['responses'][200]['content']['application/json'];
+export type ProfilePhotoController_uploadError =
+  | operations['ProfilePhotoController_upload']['responses'][400]['content']['application/json']
+  | operations['ProfilePhotoController_upload']['responses'][401]['content']['application/json']
+  | operations['ProfilePhotoController_upload']['responses'][403]['content']['application/json']
+  | operations['ProfilePhotoController_upload']['responses'][409]['content']['application/json']
+  | operations['ProfilePhotoController_upload']['responses'][413]['content']['application/json']
+  | operations['ProfilePhotoController_upload']['responses'][500]['content']['application/json'];
+
+export type PublicDiscoveryController_getContractRequest = Readonly<{
+  readonly headers?: ApiHeaders;
+}>;
+export type PublicDiscoveryController_getContractResponse =
+  operations['PublicDiscoveryController_getContract']['responses'][200]['content']['application/json'];
+export type PublicDiscoveryController_getContractError =
+  | operations['PublicDiscoveryController_getContract']['responses'][429]['content']['application/json']
+  | operations['PublicDiscoveryController_getContract']['responses'][500]['content']['application/json'];
+
+export type PublicProfessionalController_findAvailabilityRequest = Readonly<{
+  readonly path: NonNullable<
+    operations['PublicProfessionalController_findAvailability']['parameters']['path']
+  >;
+  readonly query: NonNullable<
+    operations['PublicProfessionalController_findAvailability']['parameters']['query']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type PublicProfessionalController_findAvailabilityResponse =
+  operations['PublicProfessionalController_findAvailability']['responses'][200]['content']['application/json'];
+export type PublicProfessionalController_findAvailabilityError =
+  | operations['PublicProfessionalController_findAvailability']['responses'][400]['content']['application/json']
+  | operations['PublicProfessionalController_findAvailability']['responses'][404]['content']['application/json']
+  | operations['PublicProfessionalController_findAvailability']['responses'][429]['content']['application/json']
+  | operations['PublicProfessionalController_findAvailability']['responses'][500]['content']['application/json'];
+
+export type PublicProfessionalController_findOneRequest = Readonly<{
+  readonly path: NonNullable<
+    operations['PublicProfessionalController_findOne']['parameters']['path']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type PublicProfessionalController_findOneResponse =
+  operations['PublicProfessionalController_findOne']['responses'][200]['content']['application/json'];
+export type PublicProfessionalController_findOneError =
+  | operations['PublicProfessionalController_findOne']['responses'][404]['content']['application/json']
+  | operations['PublicProfessionalController_findOne']['responses'][429]['content']['application/json']
+  | operations['PublicProfessionalController_findOne']['responses'][500]['content']['application/json'];
+
+export type PublicProfessionalController_listRequest = Readonly<{
+  readonly query?: NonNullable<
+    operations['PublicProfessionalController_list']['parameters']['query']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type PublicProfessionalController_listResponse =
+  operations['PublicProfessionalController_list']['responses'][200]['content']['application/json'];
+export type PublicProfessionalController_listError =
+  | operations['PublicProfessionalController_list']['responses'][400]['content']['application/json']
+  | operations['PublicProfessionalController_list']['responses'][429]['content']['application/json']
+  | operations['PublicProfessionalController_list']['responses'][500]['content']['application/json'];
+
+export type PublicSpecialityController_findOneRequest = Readonly<{
+  readonly path: NonNullable<
+    operations['PublicSpecialityController_findOne']['parameters']['path']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type PublicSpecialityController_findOneResponse =
+  operations['PublicSpecialityController_findOne']['responses'][200]['content']['application/json'];
+export type PublicSpecialityController_findOneError =
+  | operations['PublicSpecialityController_findOne']['responses'][404]['content']['application/json']
+  | operations['PublicSpecialityController_findOne']['responses'][429]['content']['application/json']
+  | operations['PublicSpecialityController_findOne']['responses'][500]['content']['application/json'];
+
+export type PublicSpecialityController_listRequest = Readonly<{
+  readonly query?: NonNullable<
+    operations['PublicSpecialityController_list']['parameters']['query']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type PublicSpecialityController_listResponse =
+  operations['PublicSpecialityController_list']['responses'][200]['content']['application/json'];
+export type PublicSpecialityController_listError =
+  | operations['PublicSpecialityController_list']['responses'][400]['content']['application/json']
+  | operations['PublicSpecialityController_list']['responses'][429]['content']['application/json']
+  | operations['PublicSpecialityController_list']['responses'][500]['content']['application/json'];
+
 export type SpecialityController_createRequest = Readonly<{
   readonly body: NonNullable<
     operations['SpecialityController_create']['requestBody']
@@ -1202,19 +1675,60 @@ export type SpecialityController_updateError =
   | operations['SpecialityController_update']['responses'][404]['content']['application/json']
   | operations['SpecialityController_update']['responses'][500]['content']['application/json'];
 
+export type TwoFactorAuthController_confirmRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['TwoFactorAuthController_confirm']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type TwoFactorAuthController_confirmResponse =
+  operations['TwoFactorAuthController_confirm']['responses'][200]['content']['application/json'];
+export type TwoFactorAuthController_confirmError =
+  | operations['TwoFactorAuthController_confirm']['responses'][400]['content']['application/json']
+  | operations['TwoFactorAuthController_confirm']['responses'][401]['content']['application/json']
+  | operations['TwoFactorAuthController_confirm']['responses'][500]['content']['application/json'];
+
+export type TwoFactorAuthController_disableRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['TwoFactorAuthController_disable']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type TwoFactorAuthController_disableResponse =
+  operations['TwoFactorAuthController_disable']['responses'][200]['content']['application/json'];
+export type TwoFactorAuthController_disableError =
+  | operations['TwoFactorAuthController_disable']['responses'][400]['content']['application/json']
+  | operations['TwoFactorAuthController_disable']['responses'][401]['content']['application/json']
+  | operations['TwoFactorAuthController_disable']['responses'][403]['content']['application/json']
+  | operations['TwoFactorAuthController_disable']['responses'][500]['content']['application/json'];
+
 export type TwoFactorAuthController_enable2faRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['TwoFactorAuthController_enable2fa']['requestBody']
+  >['content']['application/json'];
   readonly headers?: ApiHeaders;
 }>;
 export type TwoFactorAuthController_enable2faResponse =
   operations['TwoFactorAuthController_enable2fa']['responses'][200]['content']['application/json'];
 export type TwoFactorAuthController_enable2faError =
+  | operations['TwoFactorAuthController_enable2fa']['responses'][400]['content']['application/json']
   | operations['TwoFactorAuthController_enable2fa']['responses'][401]['content']['application/json']
   | operations['TwoFactorAuthController_enable2fa']['responses'][500]['content']['application/json'];
 
+export type TwoFactorAuthController_regenerateRequest = Readonly<{
+  readonly body: NonNullable<
+    operations['TwoFactorAuthController_regenerate']['requestBody']
+  >['content']['application/json'];
+  readonly headers?: ApiHeaders;
+}>;
+export type TwoFactorAuthController_regenerateResponse =
+  operations['TwoFactorAuthController_regenerate']['responses'][200]['content']['application/json'];
+export type TwoFactorAuthController_regenerateError =
+  | operations['TwoFactorAuthController_regenerate']['responses'][400]['content']['application/json']
+  | operations['TwoFactorAuthController_regenerate']['responses'][401]['content']['application/json']
+  | operations['TwoFactorAuthController_regenerate']['responses'][500]['content']['application/json'];
+
 export interface ApiClient {
-  readonly AuthController_activateAccount: (
-    request: AuthController_activateAccountRequest,
-  ) => Promise<AuthController_activateAccountResponse>;
   readonly AuthController_changePassword: (
     request: AuthController_changePasswordRequest,
   ) => Promise<AuthController_changePasswordResponse>;
@@ -1224,9 +1738,12 @@ export interface ApiClient {
   readonly AuthController_getProfile: (
     request?: AuthController_getProfileRequest,
   ) => Promise<AuthController_getProfileResponse>;
-  readonly AuthController_googleLogin: (
-    request: AuthController_googleLoginRequest,
-  ) => Promise<AuthController_googleLoginResponse>;
+  readonly AuthController_getRegistrationBootstrap: (
+    request?: AuthController_getRegistrationBootstrapRequest,
+  ) => Promise<AuthController_getRegistrationBootstrapResponse>;
+  readonly AuthController_listSessions: (
+    request?: AuthController_listSessionsRequest,
+  ) => Promise<AuthController_listSessionsResponse>;
   readonly AuthController_login: (
     request: AuthController_loginRequest,
   ) => Promise<AuthController_loginResponse>;
@@ -1236,18 +1753,39 @@ export interface ApiClient {
   readonly AuthController_refreshToken: (
     request: AuthController_refreshTokenRequest,
   ) => Promise<AuthController_refreshTokenResponse>;
+  readonly AuthController_resendLogin: (
+    request: AuthController_resendLoginRequest,
+  ) => Promise<AuthController_resendLoginResponse>;
+  readonly AuthController_resendRecovery: (
+    request: AuthController_resendRecoveryRequest,
+  ) => Promise<AuthController_resendRecoveryResponse>;
   readonly AuthController_resendVerification: (
     request: AuthController_resendVerificationRequest,
   ) => Promise<AuthController_resendVerificationResponse>;
   readonly AuthController_resetPassword: (
     request: AuthController_resetPasswordRequest,
   ) => Promise<AuthController_resetPasswordResponse>;
+  readonly AuthController_revokeAllSessions: (
+    request?: AuthController_revokeAllSessionsRequest,
+  ) => Promise<AuthController_revokeAllSessionsResponse>;
+  readonly AuthController_revokeSession: (
+    request: AuthController_revokeSessionRequest,
+  ) => Promise<AuthController_revokeSessionResponse>;
   readonly AuthController_signup: (
     request: AuthController_signupRequest,
   ) => Promise<AuthController_signupResponse>;
+  readonly AuthController_updateProfessionalProfile: (
+    request: AuthController_updateProfessionalProfileRequest,
+  ) => Promise<AuthController_updateProfessionalProfileResponse>;
   readonly AuthController_updateProfile: (
     request: AuthController_updateProfileRequest,
   ) => Promise<AuthController_updateProfileResponse>;
+  readonly AuthController_verifyLogin: (
+    request: AuthController_verifyLoginRequest,
+  ) => Promise<AuthController_verifyLoginResponse>;
+  readonly AuthController_verifyMfaLogin: (
+    request: AuthController_verifyMfaLoginRequest,
+  ) => Promise<AuthController_verifyMfaLoginResponse>;
   readonly AuthController_verifySignup: (
     request: AuthController_verifySignupRequest,
   ) => Promise<AuthController_verifySignupResponse>;
@@ -1263,12 +1801,39 @@ export interface ApiClient {
   readonly BookingController_findOne: (
     request: BookingController_findOneRequest,
   ) => Promise<BookingController_findOneResponse>;
+  readonly BrowserSessionController_completeGoogle: (
+    request: BrowserSessionController_completeGoogleRequest,
+  ) => Promise<BrowserSessionController_completeGoogleResponse>;
+  readonly BrowserSessionController_logout: (
+    request: BrowserSessionController_logoutRequest,
+  ) => Promise<BrowserSessionController_logoutResponse>;
+  readonly BrowserSessionController_refresh: (
+    request: BrowserSessionController_refreshRequest,
+  ) => Promise<BrowserSessionController_refreshResponse>;
+  readonly BrowserSessionController_verifyLogin: (
+    request: BrowserSessionController_verifyLoginRequest,
+  ) => Promise<BrowserSessionController_verifyLoginResponse>;
+  readonly BrowserSessionController_verifyMfaLogin: (
+    request: BrowserSessionController_verifyMfaLoginRequest,
+  ) => Promise<BrowserSessionController_verifyMfaLoginResponse>;
+  readonly BrowserSessionController_verifySignup: (
+    request: BrowserSessionController_verifySignupRequest,
+  ) => Promise<BrowserSessionController_verifySignupResponse>;
   readonly ChatController_getHistory: (
     request?: ChatController_getHistoryRequest,
   ) => Promise<ChatController_getHistoryResponse>;
   readonly ChatController_sendMessage: (
     request: ChatController_sendMessageRequest,
   ) => Promise<ChatController_sendMessageResponse>;
+  readonly EmailChangeController_begin: (
+    request: EmailChangeController_beginRequest,
+  ) => Promise<EmailChangeController_beginResponse>;
+  readonly EmailChangeController_confirm: (
+    request: EmailChangeController_confirmRequest,
+  ) => Promise<EmailChangeController_confirmResponse>;
+  readonly EmailChangeController_resend: (
+    request: EmailChangeController_resendRequest,
+  ) => Promise<EmailChangeController_resendResponse>;
   readonly LaboratoryAuthController_setupAdministrator: (
     request: LaboratoryAuthController_setupAdministratorRequest,
   ) => Promise<LaboratoryAuthController_setupAdministratorResponse>;
@@ -1282,13 +1847,13 @@ export interface ApiClient {
     request: LaboratoryPostApprovalController_inviteStaffRequest,
   ) => Promise<LaboratoryPostApprovalController_inviteStaffResponse>;
   readonly LaboratoryPostApprovalController_listOperatingHours: (
-    request?: LaboratoryPostApprovalController_listOperatingHoursRequest,
+    request: LaboratoryPostApprovalController_listOperatingHoursRequest,
   ) => Promise<LaboratoryPostApprovalController_listOperatingHoursResponse>;
   readonly LaboratoryPostApprovalController_listStaff: (
-    request?: LaboratoryPostApprovalController_listStaffRequest,
+    request: LaboratoryPostApprovalController_listStaffRequest,
   ) => Promise<LaboratoryPostApprovalController_listStaffResponse>;
   readonly LaboratoryPostApprovalController_listTests: (
-    request?: LaboratoryPostApprovalController_listTestsRequest,
+    request: LaboratoryPostApprovalController_listTestsRequest,
   ) => Promise<LaboratoryPostApprovalController_listTestsResponse>;
   readonly LaboratoryPostApprovalController_setOperatingHours: (
     request: LaboratoryPostApprovalController_setOperatingHoursRequest,
@@ -1309,7 +1874,7 @@ export interface ApiClient {
     request: LaboratoryVerificationDocumentsController_listLaboratoryDocumentsRequest,
   ) => Promise<LaboratoryVerificationDocumentsController_listLaboratoryDocumentsResponse>;
   readonly LaboratoryVerificationDocumentsController_listMyDocuments: (
-    request?: LaboratoryVerificationDocumentsController_listMyDocumentsRequest,
+    request: LaboratoryVerificationDocumentsController_listMyDocumentsRequest,
   ) => Promise<LaboratoryVerificationDocumentsController_listMyDocumentsResponse>;
   readonly LaboratoryVerificationDocumentsController_uploadMyDocument: (
     request: LaboratoryVerificationDocumentsController_uploadMyDocumentRequest,
@@ -1321,7 +1886,7 @@ export interface ApiClient {
     request: LaboratoryVerificationStatusController_getLaboratoryStatusRequest,
   ) => Promise<LaboratoryVerificationStatusController_getLaboratoryStatusResponse>;
   readonly LaboratoryVerificationStatusController_getMyStatus: (
-    request?: LaboratoryVerificationStatusController_getMyStatusRequest,
+    request: LaboratoryVerificationStatusController_getMyStatusRequest,
   ) => Promise<LaboratoryVerificationStatusController_getMyStatusResponse>;
   readonly LaboratoryVerificationStatusController_listHistory: (
     request: LaboratoryVerificationStatusController_listHistoryRequest,
@@ -1333,8 +1898,20 @@ export interface ApiClient {
     request: LaboratoryVerificationStatusController_rejectRequest,
   ) => Promise<LaboratoryVerificationStatusController_rejectResponse>;
   readonly LaboratoryVerificationStatusController_submitMyVerification: (
-    request?: LaboratoryVerificationStatusController_submitMyVerificationRequest,
+    request: LaboratoryVerificationStatusController_submitMyVerificationRequest,
   ) => Promise<LaboratoryVerificationStatusController_submitMyVerificationResponse>;
+  readonly OAuthController_complete: (
+    request: OAuthController_completeRequest,
+  ) => Promise<OAuthController_completeResponse>;
+  readonly OAuthController_start: (
+    request: OAuthController_startRequest,
+  ) => Promise<OAuthController_startResponse>;
+  readonly OAuthController_startLink: (
+    request: OAuthController_startLinkRequest,
+  ) => Promise<OAuthController_startLinkResponse>;
+  readonly OAuthController_unlink: (
+    request?: OAuthController_unlinkRequest,
+  ) => Promise<OAuthController_unlinkResponse>;
   readonly OrganizationController_approve: (
     request: OrganizationController_approveRequest,
   ) => Promise<OrganizationController_approveResponse>;
@@ -1348,7 +1925,7 @@ export interface ApiClient {
     request: OrganizationController_downloadMineRequest,
   ) => Promise<OrganizationController_downloadMineResponse>;
   readonly OrganizationController_getMyStatus: (
-    request?: OrganizationController_getMyStatusRequest,
+    request: OrganizationController_getMyStatusRequest,
   ) => Promise<OrganizationController_getMyStatusResponse>;
   readonly OrganizationController_getStatus: (
     request: OrganizationController_getStatusRequest,
@@ -1363,7 +1940,7 @@ export interface ApiClient {
     request: OrganizationController_listHistoryRequest,
   ) => Promise<OrganizationController_listHistoryResponse>;
   readonly OrganizationController_listMine: (
-    request?: OrganizationController_listMineRequest,
+    request: OrganizationController_listMineRequest,
   ) => Promise<OrganizationController_listMineResponse>;
   readonly OrganizationController_markUnderReview: (
     request: OrganizationController_markUnderReviewRequest,
@@ -1375,14 +1952,11 @@ export interface ApiClient {
     request: OrganizationController_setupRequest,
   ) => Promise<OrganizationController_setupResponse>;
   readonly OrganizationController_submitMine: (
-    request?: OrganizationController_submitMineRequest,
+    request: OrganizationController_submitMineRequest,
   ) => Promise<OrganizationController_submitMineResponse>;
   readonly OrganizationController_uploadMine: (
     request: OrganizationController_uploadMineRequest,
   ) => Promise<OrganizationController_uploadMineResponse>;
-  readonly PharmacyController_register: (
-    request: PharmacyController_registerRequest,
-  ) => Promise<PharmacyController_registerResponse>;
   readonly ProfessionalController_acceptMyBooking: (
     request: ProfessionalController_acceptMyBookingRequest,
   ) => Promise<ProfessionalController_acceptMyBookingResponse>;
@@ -1470,6 +2044,33 @@ export interface ApiClient {
   readonly ProfessionalVerificationStatusController_verify: (
     request: ProfessionalVerificationStatusController_verifyRequest,
   ) => Promise<ProfessionalVerificationStatusController_verifyResponse>;
+  readonly ProfilePhotoController_get: (
+    request?: ProfilePhotoController_getRequest,
+  ) => Promise<ProfilePhotoController_getResponse>;
+  readonly ProfilePhotoController_remove: (
+    request?: ProfilePhotoController_removeRequest,
+  ) => Promise<ProfilePhotoController_removeResponse>;
+  readonly ProfilePhotoController_upload: (
+    request: ProfilePhotoController_uploadRequest,
+  ) => Promise<ProfilePhotoController_uploadResponse>;
+  readonly PublicDiscoveryController_getContract: (
+    request?: PublicDiscoveryController_getContractRequest,
+  ) => Promise<PublicDiscoveryController_getContractResponse>;
+  readonly PublicProfessionalController_findAvailability: (
+    request: PublicProfessionalController_findAvailabilityRequest,
+  ) => Promise<PublicProfessionalController_findAvailabilityResponse>;
+  readonly PublicProfessionalController_findOne: (
+    request: PublicProfessionalController_findOneRequest,
+  ) => Promise<PublicProfessionalController_findOneResponse>;
+  readonly PublicProfessionalController_list: (
+    request?: PublicProfessionalController_listRequest,
+  ) => Promise<PublicProfessionalController_listResponse>;
+  readonly PublicSpecialityController_findOne: (
+    request: PublicSpecialityController_findOneRequest,
+  ) => Promise<PublicSpecialityController_findOneResponse>;
+  readonly PublicSpecialityController_list: (
+    request?: PublicSpecialityController_listRequest,
+  ) => Promise<PublicSpecialityController_listResponse>;
   readonly SpecialityController_create: (
     request: SpecialityController_createRequest,
   ) => Promise<SpecialityController_createResponse>;
@@ -1482,27 +2083,24 @@ export interface ApiClient {
   readonly SpecialityController_update: (
     request: SpecialityController_updateRequest,
   ) => Promise<SpecialityController_updateResponse>;
+  readonly TwoFactorAuthController_confirm: (
+    request: TwoFactorAuthController_confirmRequest,
+  ) => Promise<TwoFactorAuthController_confirmResponse>;
+  readonly TwoFactorAuthController_disable: (
+    request: TwoFactorAuthController_disableRequest,
+  ) => Promise<TwoFactorAuthController_disableResponse>;
   readonly TwoFactorAuthController_enable2fa: (
-    request?: TwoFactorAuthController_enable2faRequest,
+    request: TwoFactorAuthController_enable2faRequest,
   ) => Promise<TwoFactorAuthController_enable2faResponse>;
+  readonly TwoFactorAuthController_regenerate: (
+    request: TwoFactorAuthController_regenerateRequest,
+  ) => Promise<TwoFactorAuthController_regenerateResponse>;
 }
 
 export const createApiClient = (config: ApiClientConfig): ApiClient => {
   const core = createCoreClient(config);
 
   return {
-    AuthController_activateAccount: (request) =>
-      core.request<
-        AuthController_activateAccountResponse,
-        AuthController_activateAccountError
-      >(
-        {
-          operationId: 'AuthController_activateAccount',
-          method: 'PATCH',
-          path: '/api/auth/users/{user_id}/activate',
-        },
-        request,
-      ),
     AuthController_changePassword: (request) =>
       core.request<
         AuthController_changePasswordResponse,
@@ -1541,16 +2139,27 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
-    AuthController_googleLogin: (request) =>
+    AuthController_getRegistrationBootstrap: (request = {}) =>
       core.request<
-        AuthController_googleLoginResponse,
-        AuthController_googleLoginError
+        AuthController_getRegistrationBootstrapResponse,
+        AuthController_getRegistrationBootstrapError
       >(
         {
-          operationId: 'AuthController_googleLogin',
-          method: 'POST',
-          path: '/api/auth/google-login',
-          requestMediaType: 'application/json',
+          operationId: 'AuthController_getRegistrationBootstrap',
+          method: 'GET',
+          path: '/api/auth/registration/bootstrap',
+        },
+        request,
+      ),
+    AuthController_listSessions: (request = {}) =>
+      core.request<
+        AuthController_listSessionsResponse,
+        AuthController_listSessionsError
+      >(
+        {
+          operationId: 'AuthController_listSessions',
+          method: 'GET',
+          path: '/api/auth/sessions',
         },
         request,
       ),
@@ -1587,6 +2196,32 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
+    AuthController_resendLogin: (request) =>
+      core.request<
+        AuthController_resendLoginResponse,
+        AuthController_resendLoginError
+      >(
+        {
+          operationId: 'AuthController_resendLogin',
+          method: 'POST',
+          path: '/api/auth/login/resend',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    AuthController_resendRecovery: (request) =>
+      core.request<
+        AuthController_resendRecoveryResponse,
+        AuthController_resendRecoveryError
+      >(
+        {
+          operationId: 'AuthController_resendRecovery',
+          method: 'POST',
+          path: '/api/auth/forgot-password/resend',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
     AuthController_resendVerification: (request) =>
       core.request<
         AuthController_resendVerificationResponse,
@@ -1613,12 +2248,50 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
+    AuthController_revokeAllSessions: (request = {}) =>
+      core.request<
+        AuthController_revokeAllSessionsResponse,
+        AuthController_revokeAllSessionsError
+      >(
+        {
+          operationId: 'AuthController_revokeAllSessions',
+          method: 'POST',
+          path: '/api/auth/sessions/revoke-all',
+        },
+        request,
+      ),
+    AuthController_revokeSession: (request) =>
+      core.request<
+        AuthController_revokeSessionResponse,
+        AuthController_revokeSessionError
+      >(
+        {
+          operationId: 'AuthController_revokeSession',
+          method: 'POST',
+          path: '/api/auth/sessions/revoke',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
     AuthController_signup: (request) =>
       core.request<AuthController_signupResponse, AuthController_signupError>(
         {
           operationId: 'AuthController_signup',
           method: 'POST',
           path: '/api/auth/signup',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    AuthController_updateProfessionalProfile: (request) =>
+      core.request<
+        AuthController_updateProfessionalProfileResponse,
+        AuthController_updateProfessionalProfileError
+      >(
+        {
+          operationId: 'AuthController_updateProfessionalProfile',
+          method: 'PATCH',
+          path: '/api/auth/me/professional-profile',
           requestMediaType: 'application/json',
         },
         request,
@@ -1632,6 +2305,32 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
           operationId: 'AuthController_updateProfile',
           method: 'PATCH',
           path: '/api/auth/me',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    AuthController_verifyLogin: (request) =>
+      core.request<
+        AuthController_verifyLoginResponse,
+        AuthController_verifyLoginError
+      >(
+        {
+          operationId: 'AuthController_verifyLogin',
+          method: 'POST',
+          path: '/api/auth/login/verify',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    AuthController_verifyMfaLogin: (request) =>
+      core.request<
+        AuthController_verifyMfaLoginResponse,
+        AuthController_verifyMfaLoginError
+      >(
+        {
+          operationId: 'AuthController_verifyMfaLogin',
+          method: 'POST',
+          path: '/api/auth/login/mfa/verify',
           requestMediaType: 'application/json',
         },
         request,
@@ -1698,6 +2397,88 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
+    BrowserSessionController_completeGoogle: (request) =>
+      core.request<
+        BrowserSessionController_completeGoogleResponse,
+        BrowserSessionController_completeGoogleError
+      >(
+        {
+          operationId: 'BrowserSessionController_completeGoogle',
+          method: 'POST',
+          path: '/api/auth/browser/oauth/google/complete',
+          requestMediaType: 'application/json',
+          browserManagedOrigin: true,
+        },
+        request,
+      ),
+    BrowserSessionController_logout: (request) =>
+      core.request<
+        BrowserSessionController_logoutResponse,
+        BrowserSessionController_logoutError
+      >(
+        {
+          operationId: 'BrowserSessionController_logout',
+          method: 'POST',
+          path: '/api/auth/browser/logout',
+          browserManagedOrigin: true,
+        },
+        request,
+      ),
+    BrowserSessionController_refresh: (request) =>
+      core.request<
+        BrowserSessionController_refreshResponse,
+        BrowserSessionController_refreshError
+      >(
+        {
+          operationId: 'BrowserSessionController_refresh',
+          method: 'POST',
+          path: '/api/auth/browser/refresh',
+          browserManagedOrigin: true,
+        },
+        request,
+      ),
+    BrowserSessionController_verifyLogin: (request) =>
+      core.request<
+        BrowserSessionController_verifyLoginResponse,
+        BrowserSessionController_verifyLoginError
+      >(
+        {
+          operationId: 'BrowserSessionController_verifyLogin',
+          method: 'POST',
+          path: '/api/auth/browser/login/verify',
+          requestMediaType: 'application/json',
+          browserManagedOrigin: true,
+        },
+        request,
+      ),
+    BrowserSessionController_verifyMfaLogin: (request) =>
+      core.request<
+        BrowserSessionController_verifyMfaLoginResponse,
+        BrowserSessionController_verifyMfaLoginError
+      >(
+        {
+          operationId: 'BrowserSessionController_verifyMfaLogin',
+          method: 'POST',
+          path: '/api/auth/browser/login/mfa/verify',
+          requestMediaType: 'application/json',
+          browserManagedOrigin: true,
+        },
+        request,
+      ),
+    BrowserSessionController_verifySignup: (request) =>
+      core.request<
+        BrowserSessionController_verifySignupResponse,
+        BrowserSessionController_verifySignupError
+      >(
+        {
+          operationId: 'BrowserSessionController_verifySignup',
+          method: 'POST',
+          path: '/api/auth/browser/verify',
+          requestMediaType: 'application/json',
+          browserManagedOrigin: true,
+        },
+        request,
+      ),
     ChatController_getHistory: (request = {}) =>
       core.request<
         ChatController_getHistoryResponse,
@@ -1719,6 +2500,45 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
           operationId: 'ChatController_sendMessage',
           method: 'POST',
           path: '/api/chat/send',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    EmailChangeController_begin: (request) =>
+      core.request<
+        EmailChangeController_beginResponse,
+        EmailChangeController_beginError
+      >(
+        {
+          operationId: 'EmailChangeController_begin',
+          method: 'POST',
+          path: '/api/auth/me/email-change/request',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    EmailChangeController_confirm: (request) =>
+      core.request<
+        EmailChangeController_confirmResponse,
+        EmailChangeController_confirmError
+      >(
+        {
+          operationId: 'EmailChangeController_confirm',
+          method: 'POST',
+          path: '/api/auth/me/email-change/confirm',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    EmailChangeController_resend: (request) =>
+      core.request<
+        EmailChangeController_resendResponse,
+        EmailChangeController_resendError
+      >(
+        {
+          operationId: 'EmailChangeController_resend',
+          method: 'POST',
+          path: '/api/auth/me/email-change/resend',
           requestMediaType: 'application/json',
         },
         request,
@@ -1775,7 +2595,7 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
-    LaboratoryPostApprovalController_listOperatingHours: (request = {}) =>
+    LaboratoryPostApprovalController_listOperatingHours: (request) =>
       core.request<
         LaboratoryPostApprovalController_listOperatingHoursResponse,
         LaboratoryPostApprovalController_listOperatingHoursError
@@ -1787,7 +2607,7 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
-    LaboratoryPostApprovalController_listStaff: (request = {}) =>
+    LaboratoryPostApprovalController_listStaff: (request) =>
       core.request<
         LaboratoryPostApprovalController_listStaffResponse,
         LaboratoryPostApprovalController_listStaffError
@@ -1799,7 +2619,7 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
-    LaboratoryPostApprovalController_listTests: (request = {}) =>
+    LaboratoryPostApprovalController_listTests: (request) =>
       core.request<
         LaboratoryPostApprovalController_listTestsResponse,
         LaboratoryPostApprovalController_listTestsError
@@ -1893,7 +2713,7 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
-    LaboratoryVerificationDocumentsController_listMyDocuments: (request = {}) =>
+    LaboratoryVerificationDocumentsController_listMyDocuments: (request) =>
       core.request<
         LaboratoryVerificationDocumentsController_listMyDocumentsResponse,
         LaboratoryVerificationDocumentsController_listMyDocumentsError
@@ -1945,7 +2765,7 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
-    LaboratoryVerificationStatusController_getMyStatus: (request = {}) =>
+    LaboratoryVerificationStatusController_getMyStatus: (request) =>
       core.request<
         LaboratoryVerificationStatusController_getMyStatusResponse,
         LaboratoryVerificationStatusController_getMyStatusError
@@ -1994,9 +2814,7 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
-    LaboratoryVerificationStatusController_submitMyVerification: (
-      request = {},
-    ) =>
+    LaboratoryVerificationStatusController_submitMyVerification: (request) =>
       core.request<
         LaboratoryVerificationStatusController_submitMyVerificationResponse,
         LaboratoryVerificationStatusController_submitMyVerificationError
@@ -2006,6 +2824,51 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
             'LaboratoryVerificationStatusController_submitMyVerification',
           method: 'POST',
           path: '/api/laboratories/me/verification-status/submit',
+        },
+        request,
+      ),
+    OAuthController_complete: (request) =>
+      core.request<
+        OAuthController_completeResponse,
+        OAuthController_completeError
+      >(
+        {
+          operationId: 'OAuthController_complete',
+          method: 'POST',
+          path: '/api/auth/oauth/google/complete',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    OAuthController_start: (request) =>
+      core.request<OAuthController_startResponse, OAuthController_startError>(
+        {
+          operationId: 'OAuthController_start',
+          method: 'POST',
+          path: '/api/auth/oauth/google/transactions',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    OAuthController_startLink: (request) =>
+      core.request<
+        OAuthController_startLinkResponse,
+        OAuthController_startLinkError
+      >(
+        {
+          operationId: 'OAuthController_startLink',
+          method: 'POST',
+          path: '/api/auth/oauth/google/link/transactions',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    OAuthController_unlink: (request = {}) =>
+      core.request<OAuthController_unlinkResponse, OAuthController_unlinkError>(
+        {
+          operationId: 'OAuthController_unlink',
+          method: 'DELETE',
+          path: '/api/auth/oauth/google/link',
         },
         request,
       ),
@@ -2057,7 +2920,7 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
-    OrganizationController_getMyStatus: (request = {}) =>
+    OrganizationController_getMyStatus: (request) =>
       core.request<
         OrganizationController_getMyStatusResponse,
         OrganizationController_getMyStatusError
@@ -2117,7 +2980,7 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
-    OrganizationController_listMine: (request = {}) =>
+    OrganizationController_listMine: (request) =>
       core.request<
         OrganizationController_listMineResponse,
         OrganizationController_listMineError
@@ -2167,7 +3030,7 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
-    OrganizationController_submitMine: (request = {}) =>
+    OrganizationController_submitMine: (request) =>
       core.request<
         OrganizationController_submitMineResponse,
         OrganizationController_submitMineError
@@ -2189,19 +3052,6 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
           method: 'POST',
           path: '/api/organizations/onboarding/me/documents/{documentType}',
           requestMediaType: 'multipart/form-data',
-        },
-        request,
-      ),
-    PharmacyController_register: (request) =>
-      core.request<
-        PharmacyController_registerResponse,
-        PharmacyController_registerError
-      >(
-        {
-          operationId: 'PharmacyController_register',
-          method: 'POST',
-          path: '/api/pharmacies/register',
-          requestMediaType: 'application/json',
         },
         request,
       ),
@@ -2575,6 +3425,115 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
+    ProfilePhotoController_get: (request = {}) =>
+      core.request<
+        ProfilePhotoController_getResponse,
+        ProfilePhotoController_getError
+      >(
+        {
+          operationId: 'ProfilePhotoController_get',
+          method: 'GET',
+          path: '/api/auth/me/profile-photo',
+        },
+        request,
+      ),
+    ProfilePhotoController_remove: (request = {}) =>
+      core.request<
+        ProfilePhotoController_removeResponse,
+        ProfilePhotoController_removeError
+      >(
+        {
+          operationId: 'ProfilePhotoController_remove',
+          method: 'DELETE',
+          path: '/api/auth/me/profile-photo',
+        },
+        request,
+      ),
+    ProfilePhotoController_upload: (request) =>
+      core.request<
+        ProfilePhotoController_uploadResponse,
+        ProfilePhotoController_uploadError
+      >(
+        {
+          operationId: 'ProfilePhotoController_upload',
+          method: 'POST',
+          path: '/api/auth/me/profile-photo',
+          requestMediaType: 'multipart/form-data',
+        },
+        request,
+      ),
+    PublicDiscoveryController_getContract: (request = {}) =>
+      core.request<
+        PublicDiscoveryController_getContractResponse,
+        PublicDiscoveryController_getContractError
+      >(
+        {
+          operationId: 'PublicDiscoveryController_getContract',
+          method: 'GET',
+          path: '/api/public/discovery/contract',
+        },
+        request,
+      ),
+    PublicProfessionalController_findAvailability: (request) =>
+      core.request<
+        PublicProfessionalController_findAvailabilityResponse,
+        PublicProfessionalController_findAvailabilityError
+      >(
+        {
+          operationId: 'PublicProfessionalController_findAvailability',
+          method: 'GET',
+          path: '/api/public/professionals/{id}/availability',
+        },
+        request,
+      ),
+    PublicProfessionalController_findOne: (request) =>
+      core.request<
+        PublicProfessionalController_findOneResponse,
+        PublicProfessionalController_findOneError
+      >(
+        {
+          operationId: 'PublicProfessionalController_findOne',
+          method: 'GET',
+          path: '/api/public/professionals/{id}',
+        },
+        request,
+      ),
+    PublicProfessionalController_list: (request = {}) =>
+      core.request<
+        PublicProfessionalController_listResponse,
+        PublicProfessionalController_listError
+      >(
+        {
+          operationId: 'PublicProfessionalController_list',
+          method: 'GET',
+          path: '/api/public/professionals',
+        },
+        request,
+      ),
+    PublicSpecialityController_findOne: (request) =>
+      core.request<
+        PublicSpecialityController_findOneResponse,
+        PublicSpecialityController_findOneError
+      >(
+        {
+          operationId: 'PublicSpecialityController_findOne',
+          method: 'GET',
+          path: '/api/public/specialities/{id}',
+        },
+        request,
+      ),
+    PublicSpecialityController_list: (request = {}) =>
+      core.request<
+        PublicSpecialityController_listResponse,
+        PublicSpecialityController_listError
+      >(
+        {
+          operationId: 'PublicSpecialityController_list',
+          method: 'GET',
+          path: '/api/public/specialities',
+        },
+        request,
+      ),
     SpecialityController_create: (request) =>
       core.request<
         SpecialityController_createResponse,
@@ -2625,7 +3584,33 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
         },
         request,
       ),
-    TwoFactorAuthController_enable2fa: (request = {}) =>
+    TwoFactorAuthController_confirm: (request) =>
+      core.request<
+        TwoFactorAuthController_confirmResponse,
+        TwoFactorAuthController_confirmError
+      >(
+        {
+          operationId: 'TwoFactorAuthController_confirm',
+          method: 'POST',
+          path: '/api/auth/2fa/confirm',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    TwoFactorAuthController_disable: (request) =>
+      core.request<
+        TwoFactorAuthController_disableResponse,
+        TwoFactorAuthController_disableError
+      >(
+        {
+          operationId: 'TwoFactorAuthController_disable',
+          method: 'POST',
+          path: '/api/auth/2fa/disable',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    TwoFactorAuthController_enable2fa: (request) =>
       core.request<
         TwoFactorAuthController_enable2faResponse,
         TwoFactorAuthController_enable2faError
@@ -2634,6 +3619,20 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
           operationId: 'TwoFactorAuthController_enable2fa',
           method: 'POST',
           path: '/api/auth/2fa/enable',
+          requestMediaType: 'application/json',
+        },
+        request,
+      ),
+    TwoFactorAuthController_regenerate: (request) =>
+      core.request<
+        TwoFactorAuthController_regenerateResponse,
+        TwoFactorAuthController_regenerateError
+      >(
+        {
+          operationId: 'TwoFactorAuthController_regenerate',
+          method: 'POST',
+          path: '/api/auth/2fa/recovery-codes/regenerate',
+          requestMediaType: 'application/json',
         },
         request,
       ),

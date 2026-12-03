@@ -9,7 +9,11 @@ import { Logger } from 'winston';
 
 import * as sysMsg from '../../constants/system.messages';
 import { AuthService } from '../auth/auth.service';
+import { OrganizationAdmin } from '../organization/entities/organization-admin.entity';
+import { OrganizationMembership } from '../organization/entities/organization-membership.entity';
+import { Organization } from '../organization/entities/organization.entity';
 import { User } from '../user/entities/user.entity';
+import { AccountStatus } from '../user/enums/account-status.enum';
 import { UserRole } from '../user/enums/user-role.enum';
 
 import { LaboratoryAdminSetupDto } from './dto/laboratory-admin-setup.dto';
@@ -23,7 +27,6 @@ describe('LaboratoryAuthService', () => {
   let service: LaboratoryAuthService;
 
   const createdAt = new Date('2026-07-11T10:30:00.000Z');
-  const sessionExpiresAt = new Date('2026-07-18T10:30:00.000Z');
 
   const mockLaboratoryRepository = {
     findOne: jest.fn(),
@@ -41,6 +44,18 @@ describe('LaboratoryAuthService', () => {
     create: jest.fn((payload: Partial<User>) => payload),
     save: jest.fn(),
   };
+  const mockOrganizationRepository = {
+    create: jest.fn((payload) => payload),
+    save: jest.fn(),
+  };
+  const mockOrganizationAdminRepository = {
+    create: jest.fn((payload) => payload),
+    save: jest.fn(),
+  };
+  const mockMembershipRepository = {
+    create: jest.fn((payload) => payload),
+    save: jest.fn(),
+  };
 
   const mockDataSource = {
     transaction: jest.fn(),
@@ -48,6 +63,8 @@ describe('LaboratoryAuthService', () => {
 
   const mockAuthService = {
     issueAuthSession: jest.fn(),
+    queueProvisionedVerification: jest.fn(),
+    hashNewPassword: jest.fn().mockResolvedValue('hashed-password'),
   };
 
   const mockConfigService = {
@@ -99,6 +116,18 @@ describe('LaboratoryAuthService', () => {
           useValue: mockUserRepository,
         },
         {
+          provide: getRepositoryToken(Organization),
+          useValue: mockOrganizationRepository,
+        },
+        {
+          provide: getRepositoryToken(OrganizationAdmin),
+          useValue: mockOrganizationAdminRepository,
+        },
+        {
+          provide: getRepositoryToken(OrganizationMembership),
+          useValue: mockMembershipRepository,
+        },
+        {
           provide: DataSource,
           useValue: mockDataSource,
         },
@@ -140,7 +169,7 @@ describe('LaboratoryAuthService', () => {
     expect(service).toBeDefined();
   });
 
-  it('should create a laboratory, primary admin user, admin profile, and auth session', async () => {
+  it('creates a pending laboratory administrator without issuing credentials', async () => {
     jest
       .spyOn(bcrypt, 'hash')
       .mockImplementation(async () => 'hashed-password');
@@ -164,16 +193,11 @@ describe('LaboratoryAuthService', () => {
         ...administrator,
       }),
     );
-    mockAuthService.issueAuthSession.mockResolvedValue({
-      access_token: 'access-token',
-      refresh_token: 'refresh-token',
-      session_id: 'session-id',
-      session_expires_at: sessionExpiresAt,
-    });
-
     const result = await service.setupAdministrator(payload);
 
-    expect(bcrypt.hash).toHaveBeenCalledWith('SecurePassword123', 10);
+    expect(mockAuthService.hashNewPassword).toHaveBeenCalledWith(
+      'SecurePassword123',
+    );
     expect(mockUserRepository.findOne).toHaveBeenCalledWith({
       where: { email: 'tunde@medcheck.example' },
     });
@@ -200,9 +224,10 @@ describe('LaboratoryAuthService', () => {
         first_name: 'Tunde',
         middle_name: 'Ade',
         last_name: 'Adebayo',
-        role: [UserRole.LAB_ADMIN],
-        is_active: true,
-        is_verified: true,
+        is_active: false,
+        is_verified: false,
+        account_status: AccountStatus.PENDING_VERIFICATION,
+        email_verified_at: null,
       }),
     );
     expect(mockLaboratoryAdminRepository.create).toHaveBeenCalledWith(
@@ -214,8 +239,13 @@ describe('LaboratoryAuthService', () => {
         is_primary: true,
       }),
     );
-    expect(mockAuthService.issueAuthSession).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'user-id', role: [UserRole.LAB_ADMIN] }),
+    expect(mockAuthService.issueAuthSession).not.toHaveBeenCalled();
+    expect(mockAuthService.queueProvisionedVerification).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        id: 'user-id',
+        account_status: AccountStatus.PENDING_VERIFICATION,
+      }),
     );
     expect(result).toEqual({
       message: sysMsg.LABORATORY_ADMIN_SETUP_COMPLETED,
@@ -228,12 +258,9 @@ describe('LaboratoryAuthService', () => {
         id: 'administrator-id',
         user_id: 'user-id',
         email: 'tunde@medcheck.example',
-        role: [UserRole.LAB_ADMIN],
+        membership_role: 'owner',
       }),
-      access_token: 'access-token',
-      refresh_token: 'refresh-token',
-      session_id: 'session-id',
-      session_expires_at: sessionExpiresAt,
+      verification_required: true,
     });
   });
 
@@ -258,13 +285,6 @@ describe('LaboratoryAuthService', () => {
       phone: '+2348098765432',
       is_primary: true,
     });
-    mockAuthService.issueAuthSession.mockResolvedValue({
-      access_token: 'access-token',
-      refresh_token: 'refresh-token',
-      session_id: 'session-id',
-      session_expires_at: sessionExpiresAt,
-    });
-
     await service.setupAdministrator({
       ...payload,
       administrator: {
@@ -296,6 +316,7 @@ describe('LaboratoryAuthService', () => {
       sysMsg.LABORATORY_ADMIN_EMAIL_ALREADY_REGISTERED,
     );
     expect(mockLaboratoryRepository.save).not.toHaveBeenCalled();
+    expect(mockAuthService.queueProvisionedVerification).not.toHaveBeenCalled();
     expect(mockAuthService.issueAuthSession).not.toHaveBeenCalled();
   });
 
@@ -313,6 +334,7 @@ describe('LaboratoryAuthService', () => {
       sysMsg.LABORATORY_ALREADY_EXISTS,
     );
     expect(mockUserRepository.save).not.toHaveBeenCalled();
+    expect(mockAuthService.queueProvisionedVerification).not.toHaveBeenCalled();
     expect(mockAuthService.issueAuthSession).not.toHaveBeenCalled();
   });
 
@@ -338,6 +360,7 @@ describe('LaboratoryAuthService', () => {
     await expect(service.setupAdministrator(payload)).rejects.toThrow(
       'database failure',
     );
+    expect(mockAuthService.queueProvisionedVerification).not.toHaveBeenCalled();
     expect(mockAuthService.issueAuthSession).not.toHaveBeenCalled();
   });
 });

@@ -33,27 +33,73 @@ done
   exit 2
 }
 
-review_data="$(
-  gh pr view "${PR_NUMBER}" \
-    --repo "${GITHUB_REPOSITORY}" \
-    --json commits,reviewDecision,reviews
+pull_request_data="$(
+  gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}"
 )"
-latest_commit_oid="$(jq -r '.commits[-1].oid // empty' <<<"${review_data}")"
+review_pages="$(
+  gh api --paginate --slurp \
+    "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews?per_page=100"
+)"
+latest_commit_oid="$(jq -r '.head.sha // empty' <<<"${pull_request_data}")"
 
 [[ -n "${latest_commit_oid}" ]] || {
   printf '::error::Unable to determine the latest pull-request commit.\n' >&2
   exit 2
 }
 
-if ! jq -e --arg latest_commit_oid "${latest_commit_oid}" '
-  .reviewDecision == "APPROVED" and
+event_review_is_current=false
+if [[ "${EVENT_REVIEW_STATE:-}" == 'approved' &&
+  "${EVENT_REVIEW_COMMIT_OID:-}" == "${latest_commit_oid}" ]]; then
+  case "${EVENT_REVIEW_AUTHOR_ASSOCIATION:-}" in
+    OWNER | MEMBER | COLLABORATOR)
+      event_review_is_current=true
+      ;;
+  esac
+fi
+
+if [[ "${event_review_is_current}" != 'true' ]] && ! jq -e --arg latest_commit_oid "${latest_commit_oid}" '
+  [
+    .[][]? |
+    (.author_association // "") as $association |
+    select(
+      (.user.login | type == "string" and length > 0) and
+      (.submitted_at | type == "string" and length > 0) and
+      (["OWNER", "MEMBER", "COLLABORATOR"] | index($association)) != null
+    )
+  ] |
+  group_by(.user.login) |
+  map(max_by(.submitted_at)) |
   any(
-    .reviews[]?;
-    .state == "APPROVED" and .commit.oid == $latest_commit_oid
+    .[];
+    .state == "APPROVED" and .commit_id == $latest_commit_oid
   )
-' <<<"${review_data}" >/dev/null; then
+' <<<"${review_pages}" >/dev/null; then
+  jq -c --arg latest_commit_oid "${latest_commit_oid}" '
+    {
+      latest_commit_oid: $latest_commit_oid,
+      event_review: {
+        state: $ENV.EVENT_REVIEW_STATE,
+        author_association: $ENV.EVENT_REVIEW_AUTHOR_ASSOCIATION,
+        commit_id: $ENV.EVENT_REVIEW_COMMIT_OID
+      },
+      trusted_reviews: [
+        .[][]? |
+        (.author_association // "") as $association |
+        select(
+          (["OWNER", "MEMBER", "COLLABORATOR"] |
+            index($association)) != null
+        ) |
+        {
+          reviewer: .user.login,
+          state,
+          submitted_at,
+          commit_id
+        }
+      ]
+    }
+  ' <<<"${review_pages}" >&2
   printf '%s\n' \
-    '::error::Breaking API changes require a current approving decision on the latest commit.' \
+    '::error::Breaking API changes require a trusted reviewer approval on the latest commit.' \
     >&2
   exit 1
 fi

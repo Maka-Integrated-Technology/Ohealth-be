@@ -1,41 +1,64 @@
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiAcceptedResponse,
   ApiCreatedResponse,
-  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 
 import { ApiMessageResponseDto } from '../../../common/dto/response.dto';
+import {
+  AuthChallengeContinuationDto,
+  AuthChallengeErrorResponseDto,
+} from '../contracts';
+import { VerifySignupResponseDto } from '../dto/auth-response.dto';
 
 export const ForgotPasswordDocs = () =>
   applyDecorators(
-    ApiOperation({ summary: 'Request a password reset code' }),
-    ApiCreatedResponse({ type: ApiMessageResponseDto }),
+    ApiOperation({
+      summary:
+        'Queue a purpose-bound password-recovery challenge (generic response)',
+    }),
+    ApiAcceptedResponse({ type: ApiMessageResponseDto }),
     ApiBadRequestResponse({ description: 'Email validation failed' }),
+    ApiTooManyRequestsResponse({ type: AuthChallengeErrorResponseDto }),
+    ApiServiceUnavailableResponse({ type: AuthChallengeErrorResponseDto }),
   );
 
 export const ResetPasswordDocs = () =>
   applyDecorators(
-    ApiOperation({ summary: 'Reset a password with a valid reset code' }),
+    ApiOperation({
+      summary: 'Complete password recovery with challenge ID and code',
+    }),
     ApiCreatedResponse({ type: ApiMessageResponseDto }),
-    ApiBadRequestResponse({ description: 'Reset code is invalid or expired' }),
+    ApiBadRequestResponse({
+      description: 'Reset code is invalid or expired',
+      type: AuthChallengeErrorResponseDto,
+    }),
   );
 
 export const VerifySignupDocs = () =>
   applyDecorators(
-    ApiOperation({ summary: 'Verify a newly registered email address' }),
-    ApiOkResponse({ type: ApiMessageResponseDto }),
+    ApiOperation({
+      summary: 'Verify email ownership and create first authenticated session',
+    }),
+    ApiOkResponse({ type: VerifySignupResponseDto }),
     ApiBadRequestResponse({
       description: 'Verification code is invalid or expired',
+      type: AuthChallengeErrorResponseDto,
     }),
-    ApiNotFoundResponse({ description: 'User account not found' }),
   );
 
 export const ResendVerificationDocs = () =>
   applyDecorators(
-    ApiOperation({ summary: 'Send a new email verification code' }),
-    ApiOkResponse({ type: ApiMessageResponseDto }),
-    ApiBadRequestResponse({ description: 'Account is already verified' }),
+    ApiOperation({
+      summary: 'Replace a purpose-bound challenge using its opaque handle',
+    }),
+    ApiOkResponse({ type: AuthChallengeContinuationDto }),
+    ApiBadRequestResponse({ type: AuthChallengeErrorResponseDto }),
+    ApiTooManyRequestsResponse({ type: AuthChallengeErrorResponseDto }),
+    ApiServiceUnavailableResponse({ type: AuthChallengeErrorResponseDto }),
   );

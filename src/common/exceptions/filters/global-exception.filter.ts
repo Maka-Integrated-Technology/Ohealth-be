@@ -11,11 +11,15 @@ import { Request, Response } from 'express';
 import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
 
 import config from '../../../config/config';
+import { requestIdFor } from '../../utils/request-correlation';
+import { safeRequestPath } from '../../utils/request-path';
 import { BaseException } from '../base-exception';
 
 interface IHttpExceptionResponse {
   message?: string | string[];
   error?: string | null;
+  error_code?: string;
+  retry_after_seconds?: number;
 }
 
 interface IValidationErrorResponse {
@@ -30,8 +34,6 @@ interface IValidationError {
 
 interface IDatabaseError {
   code?: string;
-  message?: string;
-  stack?: string;
   detail?: unknown;
   meta?: unknown;
 }
@@ -44,7 +46,9 @@ interface IErrorResponse {
   timestamp: string;
   path: string;
   method: string;
-  stack?: string;
+  request_id: string;
+  error_code?: string;
+  retry_after_seconds?: number;
 }
 
 interface IRequestWithUser extends Request {
@@ -64,11 +68,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<IRequestWithUser>();
+    const requestPath = safeRequestPath(request);
+    const requestId = requestIdFor(request);
+    const publicDiscovery = requestPath.includes('/public/');
 
     let status: number;
     let message: string | string[];
     let error: string | null = null;
-    let stack: string | undefined;
+    let errorCode: string | undefined;
+    let retryAfterSeconds: number | undefined;
     const isDev = config().env !== 'production';
 
     // Handle HttpException and its subclasses (including BaseException)
@@ -85,28 +93,27 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         const responseObj = exceptionResponse as IHttpExceptionResponse;
         message = responseObj.message || 'An error occurred';
         error = responseObj.error || null;
+        errorCode = responseObj.error_code;
+        retryAfterSeconds = responseObj.retry_after_seconds;
       } else {
         message = 'An error occurred';
       }
 
-      // Capture stack trace for HttpException
-      stack = exception instanceof Error ? exception.stack : undefined;
-
       // Log BaseException with additional context
       if (exception instanceof BaseException) {
-        const logMessage = `${exception.name || 'BaseException'}: ${Array.isArray(message) ? message.join(', ') : message} - Status: ${status} - Path: ${request.method} ${request.url} - UserId: ${request.user?.id || 'anonymous'}`;
+        const logMessage = `HTTP exception - Status: ${status} - Path: ${request.method} ${requestPath} - UserId: ${request.user?.id || 'anonymous'} - RequestId: ${requestId}`;
         const logLevel = status >= 500 ? 'error' : 'warn';
         if (logLevel === 'error') {
-          this.logger.error(logMessage, stack, GlobalExceptionFilter.name);
+          this.logger.error(logMessage, undefined, GlobalExceptionFilter.name);
         } else {
           this.logger.warn(logMessage, GlobalExceptionFilter.name);
         }
       } else {
         // Log other HttpExceptions
-        const logMessage = `${exception.name || 'HttpException'}: ${Array.isArray(message) ? message.join(', ') : message} - Status: ${status} - Path: ${request.method} ${request.url}`;
+        const logMessage = `HTTP exception - Status: ${status} - Path: ${request.method} ${requestPath} - RequestId: ${requestId}`;
         const logLevel = status >= 500 ? 'error' : 'warn';
         if (logLevel === 'error') {
-          this.logger.error(logMessage, stack, GlobalExceptionFilter.name);
+          this.logger.error(logMessage, undefined, GlobalExceptionFilter.name);
         } else {
           this.logger.warn(logMessage, GlobalExceptionFilter.name);
         }
@@ -126,7 +133,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       error = validationError.response?.error || 'Validation Error';
 
       this.logger.warn(
-        `Validation Error: ${Array.isArray(message) ? message.join(', ') : message} - Path: ${request.method} ${request.url}`,
+        `Validation Error - Status: ${status} - Path: ${request.method} ${requestPath} - RequestId: ${requestId}`,
         GlobalExceptionFilter.name,
       );
     }
@@ -139,12 +146,16 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       const dbError = exception as IDatabaseError;
       status = HttpStatus.INTERNAL_SERVER_ERROR;
       message = 'Database operation failed';
-      error = dbError.code || 'DATABASE_ERROR';
-      stack = dbError.stack;
+      error =
+        !publicDiscovery &&
+        typeof dbError.code === 'string' &&
+        /^[A-Z0-9_]{1,20}$/.test(dbError.code)
+          ? dbError.code
+          : 'DATABASE_ERROR';
 
       this.logger.error(
-        `Database Error: ${dbError.message || 'Unknown database error'} - Code: ${error} - Path: ${request.method} ${request.url}`,
-        stack,
+        `Database Error - Code: ${publicDiscovery ? 'DATABASE_ERROR' : error} - Path: ${request.method} ${requestPath} - RequestId: ${requestId}`,
+        undefined,
         GlobalExceptionFilter.name,
       );
     }
@@ -154,19 +165,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       message = 'Internal server error';
       error = 'INTERNAL_SERVER_ERROR';
 
-      const errorMessage =
-        exception instanceof Error ? exception.message : 'Unknown error';
-      const errorStack =
-        exception instanceof Error ? exception.stack : undefined;
-
-      // Log full error details
       this.logger.error(
-        `Unhandled Exception: ${errorMessage} - Path: ${request.method} ${request.url} - UserId: ${request.user?.id || 'anonymous'}`,
-        errorStack,
+        `Unhandled Exception - Path: ${request.method} ${requestPath} - UserId: ${request.user?.id || 'anonymous'} - RequestId: ${requestId}`,
+        undefined,
         GlobalExceptionFilter.name,
       );
-
-      stack = errorStack;
     }
 
     // Normalize message - keep as string or array based on original format
@@ -178,13 +181,19 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       error: error,
       data: null,
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path: requestPath,
       method: request.method,
+      request_id: requestId,
     };
 
-    // Only include stack trace in development
-    if (isDev && stack) {
-      errorResponse.stack = stack;
+    if (errorCode) errorResponse.error_code = errorCode;
+    if (
+      Number.isInteger(retryAfterSeconds) &&
+      retryAfterSeconds !== undefined &&
+      retryAfterSeconds > 0
+    ) {
+      errorResponse.retry_after_seconds = retryAfterSeconds;
+      response.setHeader('Retry-After', String(retryAfterSeconds));
     }
 
     // Sanitize response in production for security

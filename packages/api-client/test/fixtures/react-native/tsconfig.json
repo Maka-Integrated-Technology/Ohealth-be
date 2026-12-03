@@ -9,5 +9,5 @@
     "noEmit": true,
     "skipLibCheck": false
   },
-  "include": ["index.ts"]
+  "include": ["index.ts", "acceptance.ts"]
 }
