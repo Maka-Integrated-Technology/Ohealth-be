@@ -33,7 +33,9 @@ export const s3ClientProvider = {
         ),
       },
       'OBJECT_STORAGE',
-      configService.get<string>('env') === 'test',
+      ['test', 'development', 'local'].includes(
+        configService.get<string>('env') ?? '',
+      ),
     );
     return new S3Client(objectStorageClientConfig(settings));
   },
