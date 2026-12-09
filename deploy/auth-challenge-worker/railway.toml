@@ -1,0 +1,13 @@
+# Railway config-as-code for the auth challenge delivery worker service.
+# Point the worker service's "Config file path" at
+# /deploy/auth-challenge-worker/railway.toml, otherwise Railway applies the
+# root railway.toml and runs the API image instead of the worker.
+# The worker has no HTTP server, so there is no healthcheck or pre-deploy
+# migration; the API service owns migrations. The start command comes from the
+# worker Dockerfile CMD.
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "deploy/auth-challenge-worker/Dockerfile"
+
+[deploy]
+restartPolicyType = "ALWAYS"

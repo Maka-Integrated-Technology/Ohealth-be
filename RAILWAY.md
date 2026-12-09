@@ -38,7 +38,21 @@ MAIL_MAILER=resend
 RESEND_API_KEY=<resend API key>
 MAIL_FROM_ADDRESS=<address on a verified domain>
 MAIL_FROM_NAME=OHealth
+
+# Private S3-compatible bucket (Backblaze B2). Required at boot: the storage
+# client is built during startup, so a missing or blank value crashes the app
+# with "Invalid OBJECT_STORAGE configuration: <NAME>."
+OBJECT_STORAGE_ENDPOINT=https://s3.<region>.backblazeb2.com
+OBJECT_STORAGE_REGION=<region, for example us-west-004>
+OBJECT_STORAGE_ACCESS_KEY_ID=<application key ID>
+OBJECT_STORAGE_SECRET_ACCESS_KEY=<application key>
+OBJECT_STORAGE_PRIVATE_BUCKET=<private bucket name>
+OBJECT_STORAGE_SIGNED_URL_TTL_SECONDS=300
+OBJECT_STORAGE_FORCE_PATH_STYLE=false
 ```
+
+`OBJECT_STORAGE_ENDPOINT` must be an `https://` origin with no path, query, or
+credentials.
 
 Do not define `PORT`; Railway injects it. `DB_SSL=false` is appropriate for
 Railway's private `DATABASE_URL`. Set it to `true` when using a public or
@@ -58,14 +72,6 @@ Add these when the corresponding staging features are enabled:
 ```env
 GOOGLE_CLIENT_ID=
 
-OBJECT_STORAGE_ENDPOINT=
-OBJECT_STORAGE_REGION=
-OBJECT_STORAGE_ACCESS_KEY_ID=
-OBJECT_STORAGE_SECRET_ACCESS_KEY=
-OBJECT_STORAGE_PRIVATE_BUCKET=
-OBJECT_STORAGE_SIGNED_URL_TTL_SECONDS=300
-OBJECT_STORAGE_FORCE_PATH_STYLE=false
-
 OPENROUTER_API_KEY=
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 OPENROUTER_MODEL=openai/gpt-5.4-nano
@@ -77,6 +83,28 @@ Multiple frontend origins can be supplied as a comma-separated
 ```env
 CORS_ORIGINS=https://staging.ohealthltd.com,http://localhost:5103
 ```
+
+## Auth challenge delivery worker
+
+The API refuses to start until a healthy delivery worker has recorded a recent
+heartbeat (`AUTH_CHALLENGE_FLOWS_ENABLED=true` is required). Run the worker as
+a second Railway service from the same repository and branch:
+
+1. Create a service from this repository on the `staging` branch.
+2. In the service settings, set the config file path to
+   `/deploy/auth-challenge-worker/railway.toml`. Without it Railway applies the
+   root `railway.toml` and runs the API image instead of the worker.
+3. Give it these variables, using references to the API service so the secrets
+   stay identical: `NODE_ENV`, `DATABASE_URL`, `DB_SSL`,
+   `AUTH_CHALLENGE_PEPPER`, `AUTH_CHALLENGE_DELIVERY_KEY`, `MAIL_MAILER`,
+   `RESEND_API_KEY`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`, `FRONTEND_URL`
+   (for example `${{ohealth-staging-server.AUTH_CHALLENGE_PEPPER}}`).
+
+The API also needs `AUTH_CHALLENGE_PEPPER`, `AUTH_CHALLENGE_DELIVERY_KEY`
+(base64-encoded 32 bytes, 44 characters ending in `=`),
+`AUTH_CHALLENGE_FLOWS_ENABLED=true`, `REGISTRATION_TERMS_VERSION`,
+`REGISTRATION_PRIVACY_VERSION`, `REGISTRATION_IDEMPOTENCY_PEPPER` and
+`AUTH_RECOVERY_CONTINUATION_URL`.
 
 ## Deployment behavior
 
