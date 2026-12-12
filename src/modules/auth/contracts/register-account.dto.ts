@@ -37,7 +37,7 @@ export class RegisterAccountDto {
     format: 'password',
     minLength: PASSWORD_MIN_LENGTH,
     description:
-      '15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes',
+      '8+ Unicode characters, no composition rule, max 1024 UTF-8 bytes',
   })
   @IsString()
   @isSecurePassword()

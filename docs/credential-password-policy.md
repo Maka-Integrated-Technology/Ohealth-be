@@ -21,7 +21,7 @@
 
 ## Password setting
 
-- Single-factor passwords require **15 Unicode code points** minimum, counted
+- Single-factor passwords require **8 Unicode code points** minimum, counted
   after NFC normalization, and permit **at least 64 characters**.
 - The current upper bound is 1024 UTF-8 bytes after normalization.
 - No composition rules, trimming, or silent truncation.
@@ -29,7 +29,7 @@
   common and context-specific credentials. Its source is the published UK
   NCSC 100k-most-used password corpus distributed by MIT-licensed SecLists,
   pinned to Git blob `38eb37702244f55fda75cab281eb2145cd7685b6`.
-  Values meeting the 15-character rule, bounded common whole-password
+  Values meeting the 8-character rule, bounded common whole-password
   suffix variants, and reviewed OHealth context entries are compared against
   the entire normalized candidate (never a substring).
 - Source, generator and generated module are versioned in this repository.
@@ -63,7 +63,7 @@
   documented reproducible workflow; review list breadth periodically and
   consider additional trusted breach corpora when newly available.
 - Document frontend/API changes: signup, reset, change, laboratory staff,
-  and all other password forms now enforce 15+ characters.
+  and all other password forms now enforce 8+ characters.
 - Finish #75 request-rate limits/recovery, #77 session security, and #78
   full registration orchestration separately; do not accidentally expand #76.
 - Regenerate/check OpenAPI and client contracts, run unit/e2e/integration
