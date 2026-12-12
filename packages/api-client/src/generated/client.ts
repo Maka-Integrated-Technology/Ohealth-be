@@ -1113,6 +1113,95 @@ export type OrganizationController_uploadMineError =
   | operations['OrganizationController_uploadMine']['responses'][403]['content']['application/json']
   | operations['OrganizationController_uploadMine']['responses'][500]['content']['application/json'];
 
+export type PatientConsultationController_connectedRequest = Readonly<{
+  readonly path: NonNullable<
+    operations['PatientConsultationController_connected']['parameters']['path']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type PatientConsultationController_connectedResponse =
+  operations['PatientConsultationController_connected']['responses'][200]['content']['application/json'];
+export type PatientConsultationController_connectedError =
+  | operations['PatientConsultationController_connected']['responses'][401]['content']['application/json']
+  | operations['PatientConsultationController_connected']['responses'][409]['content']['application/json']
+  | operations['PatientConsultationController_connected']['responses'][500]['content']['application/json'];
+
+export type PatientConsultationController_getStatusRequest = Readonly<{
+  readonly path: NonNullable<
+    operations['PatientConsultationController_getStatus']['parameters']['path']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type PatientConsultationController_getStatusResponse =
+  operations['PatientConsultationController_getStatus']['responses'][200]['content']['application/json'];
+export type PatientConsultationController_getStatusError =
+  | operations['PatientConsultationController_getStatus']['responses'][401]['content']['application/json']
+  | operations['PatientConsultationController_getStatus']['responses'][500]['content']['application/json'];
+
+export type PatientConsultationController_joinRequest = Readonly<{
+  readonly path: NonNullable<
+    operations['PatientConsultationController_join']['parameters']['path']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type PatientConsultationController_joinResponse =
+  operations['PatientConsultationController_join']['responses'][200]['content']['application/json'];
+export type PatientConsultationController_joinError =
+  | operations['PatientConsultationController_join']['responses'][401]['content']['application/json']
+  | operations['PatientConsultationController_join']['responses'][409]['content']['application/json']
+  | operations['PatientConsultationController_join']['responses'][500]['content']['application/json'];
+
+export type ProfessionalConsultationController_connectedRequest = Readonly<{
+  readonly path: NonNullable<
+    operations['ProfessionalConsultationController_connected']['parameters']['path']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type ProfessionalConsultationController_connectedResponse =
+  operations['ProfessionalConsultationController_connected']['responses'][200]['content']['application/json'];
+export type ProfessionalConsultationController_connectedError =
+  | operations['ProfessionalConsultationController_connected']['responses'][401]['content']['application/json']
+  | operations['ProfessionalConsultationController_connected']['responses'][409]['content']['application/json']
+  | operations['ProfessionalConsultationController_connected']['responses'][500]['content']['application/json'];
+
+export type ProfessionalConsultationController_endRequest = Readonly<{
+  readonly path: NonNullable<
+    operations['ProfessionalConsultationController_end']['parameters']['path']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type ProfessionalConsultationController_endResponse =
+  operations['ProfessionalConsultationController_end']['responses'][200]['content']['application/json'];
+export type ProfessionalConsultationController_endError =
+  | operations['ProfessionalConsultationController_end']['responses'][401]['content']['application/json']
+  | operations['ProfessionalConsultationController_end']['responses'][409]['content']['application/json']
+  | operations['ProfessionalConsultationController_end']['responses'][500]['content']['application/json'];
+
+export type ProfessionalConsultationController_getStatusRequest = Readonly<{
+  readonly path: NonNullable<
+    operations['ProfessionalConsultationController_getStatus']['parameters']['path']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type ProfessionalConsultationController_getStatusResponse =
+  operations['ProfessionalConsultationController_getStatus']['responses'][200]['content']['application/json'];
+export type ProfessionalConsultationController_getStatusError =
+  | operations['ProfessionalConsultationController_getStatus']['responses'][401]['content']['application/json']
+  | operations['ProfessionalConsultationController_getStatus']['responses'][500]['content']['application/json'];
+
+export type ProfessionalConsultationController_joinRequest = Readonly<{
+  readonly path: NonNullable<
+    operations['ProfessionalConsultationController_join']['parameters']['path']
+  >;
+  readonly headers?: ApiHeaders;
+}>;
+export type ProfessionalConsultationController_joinResponse =
+  operations['ProfessionalConsultationController_join']['responses'][200]['content']['application/json'];
+export type ProfessionalConsultationController_joinError =
+  | operations['ProfessionalConsultationController_join']['responses'][401]['content']['application/json']
+  | operations['ProfessionalConsultationController_join']['responses'][409]['content']['application/json']
+  | operations['ProfessionalConsultationController_join']['responses'][500]['content']['application/json'];
+
 export type ProfessionalController_acceptMyBookingRequest = Readonly<{
   readonly path: NonNullable<
     operations['ProfessionalController_acceptMyBooking']['parameters']['path']
@@ -1957,6 +2046,27 @@ export interface ApiClient {
   readonly OrganizationController_uploadMine: (
     request: OrganizationController_uploadMineRequest,
   ) => Promise<OrganizationController_uploadMineResponse>;
+  readonly PatientConsultationController_connected: (
+    request: PatientConsultationController_connectedRequest,
+  ) => Promise<PatientConsultationController_connectedResponse>;
+  readonly PatientConsultationController_getStatus: (
+    request: PatientConsultationController_getStatusRequest,
+  ) => Promise<PatientConsultationController_getStatusResponse>;
+  readonly PatientConsultationController_join: (
+    request: PatientConsultationController_joinRequest,
+  ) => Promise<PatientConsultationController_joinResponse>;
+  readonly ProfessionalConsultationController_connected: (
+    request: ProfessionalConsultationController_connectedRequest,
+  ) => Promise<ProfessionalConsultationController_connectedResponse>;
+  readonly ProfessionalConsultationController_end: (
+    request: ProfessionalConsultationController_endRequest,
+  ) => Promise<ProfessionalConsultationController_endResponse>;
+  readonly ProfessionalConsultationController_getStatus: (
+    request: ProfessionalConsultationController_getStatusRequest,
+  ) => Promise<ProfessionalConsultationController_getStatusResponse>;
+  readonly ProfessionalConsultationController_join: (
+    request: ProfessionalConsultationController_joinRequest,
+  ) => Promise<ProfessionalConsultationController_joinResponse>;
   readonly ProfessionalController_acceptMyBooking: (
     request: ProfessionalController_acceptMyBookingRequest,
   ) => Promise<ProfessionalController_acceptMyBookingResponse>;
@@ -3052,6 +3162,90 @@ export const createApiClient = (config: ApiClientConfig): ApiClient => {
           method: 'POST',
           path: '/api/organizations/onboarding/me/documents/{documentType}',
           requestMediaType: 'multipart/form-data',
+        },
+        request,
+      ),
+    PatientConsultationController_connected: (request) =>
+      core.request<
+        PatientConsultationController_connectedResponse,
+        PatientConsultationController_connectedError
+      >(
+        {
+          operationId: 'PatientConsultationController_connected',
+          method: 'POST',
+          path: '/api/bookings/{bookingId}/consultation/connected',
+        },
+        request,
+      ),
+    PatientConsultationController_getStatus: (request) =>
+      core.request<
+        PatientConsultationController_getStatusResponse,
+        PatientConsultationController_getStatusError
+      >(
+        {
+          operationId: 'PatientConsultationController_getStatus',
+          method: 'GET',
+          path: '/api/bookings/{bookingId}/consultation',
+        },
+        request,
+      ),
+    PatientConsultationController_join: (request) =>
+      core.request<
+        PatientConsultationController_joinResponse,
+        PatientConsultationController_joinError
+      >(
+        {
+          operationId: 'PatientConsultationController_join',
+          method: 'POST',
+          path: '/api/bookings/{bookingId}/consultation/join',
+        },
+        request,
+      ),
+    ProfessionalConsultationController_connected: (request) =>
+      core.request<
+        ProfessionalConsultationController_connectedResponse,
+        ProfessionalConsultationController_connectedError
+      >(
+        {
+          operationId: 'ProfessionalConsultationController_connected',
+          method: 'POST',
+          path: '/api/professionals/me/bookings/{bookingId}/consultation/connected',
+        },
+        request,
+      ),
+    ProfessionalConsultationController_end: (request) =>
+      core.request<
+        ProfessionalConsultationController_endResponse,
+        ProfessionalConsultationController_endError
+      >(
+        {
+          operationId: 'ProfessionalConsultationController_end',
+          method: 'POST',
+          path: '/api/professionals/me/bookings/{bookingId}/consultation/end',
+        },
+        request,
+      ),
+    ProfessionalConsultationController_getStatus: (request) =>
+      core.request<
+        ProfessionalConsultationController_getStatusResponse,
+        ProfessionalConsultationController_getStatusError
+      >(
+        {
+          operationId: 'ProfessionalConsultationController_getStatus',
+          method: 'GET',
+          path: '/api/professionals/me/bookings/{bookingId}/consultation',
+        },
+        request,
+      ),
+    ProfessionalConsultationController_join: (request) =>
+      core.request<
+        ProfessionalConsultationController_joinResponse,
+        ProfessionalConsultationController_joinError
+      >(
+        {
+          operationId: 'ProfessionalConsultationController_join',
+          method: 'POST',
+          path: '/api/professionals/me/bookings/{bookingId}/consultation/join',
         },
         request,
       ),

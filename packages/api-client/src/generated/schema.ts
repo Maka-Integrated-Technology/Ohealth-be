@@ -666,6 +666,57 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly '/api/bookings/{bookingId}/consultation': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /** Whether the patient can join this booking’s video consultation */
+    readonly get: operations['PatientConsultationController_getStatus'];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/api/bookings/{bookingId}/consultation/connected': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Report that the client connected; the server confirms it with the video provider */
+    readonly post: operations['PatientConsultationController_connected'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/api/bookings/{bookingId}/consultation/join': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Get a short-lived token to join the video consultation */
+    readonly post: operations['PatientConsultationController_join'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly '/api/bookings/{id}': {
     readonly parameters: {
       readonly query?: never;
@@ -1506,6 +1557,74 @@ export interface paths {
     readonly patch: operations['ProfessionalController_acceptMyBooking'];
     readonly trace?: never;
   };
+  readonly '/api/professionals/me/bookings/{bookingId}/consultation': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /** Whether the professional can join this video consultation */
+    readonly get: operations['ProfessionalConsultationController_getStatus'];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/api/professionals/me/bookings/{bookingId}/consultation/connected': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Report that the client connected; the server confirms it with the video provider */
+    readonly post: operations['ProfessionalConsultationController_connected'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/api/professionals/me/bookings/{bookingId}/consultation/end': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** End the consultation. Only the professional can complete it. */
+    readonly post: operations['ProfessionalConsultationController_end'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/api/professionals/me/bookings/{bookingId}/consultation/join': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Get a short-lived token to join the video consultation */
+    readonly post: operations['ProfessionalConsultationController_join'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly '/api/professionals/me/bookings/{bookingId}/reject': {
     readonly parameters: {
       readonly query?: never;
@@ -2120,7 +2239,7 @@ export interface components {
        */
       readonly currentPassword: string;
       /**
-       * @description New password: 15+ Unicode characters, max 1024 UTF-8 bytes
+       * @description New password: 8+ Unicode characters, max 1024 UTF-8 bytes
        * @example a memorable patient passphrase
        */
       readonly newPassword: string;
@@ -2196,6 +2315,28 @@ export interface components {
     };
     readonly ConfirmMfaDto: {
       readonly code: string;
+    };
+    readonly ConsultationSessionSummaryDto: {
+      /** @description Last instant either party may join. */
+      readonly closes_at: string;
+      readonly id: string;
+      /** @description Earliest instant either party may join. */
+      readonly opens_at: string;
+      /** @enum {string} */
+      readonly status: ConsultationSessionSummaryDtoStatus;
+    };
+    readonly ConsultationStatusResponseDto: {
+      readonly booking_id: string;
+      /** @description Computed from the server clock. Clients must not do date maths. */
+      readonly can_join: boolean;
+      readonly closes_at: string;
+      readonly opens_at: string;
+      /** @enum {string|null} */
+      readonly reason?: ConsultationStatusResponseDtoReason;
+      /** @enum {string|null} */
+      readonly session_status?: ConsultationSessionSummaryDtoStatus;
+      /** @enum {string} */
+      readonly state: ConsultationStatusResponseDtoState;
     };
     /** @enum {string} */
     readonly ConsultationType: ConsultationType;
@@ -2371,7 +2512,7 @@ export interface components {
       readonly organization: components['schemas']['OrganizationRegistrationDto'];
       /**
        * Format: password
-       * @description 15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
+       * @description 8+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
        */
       readonly password: string;
     };
@@ -2393,6 +2534,20 @@ export interface components {
     };
     readonly InviteLaboratoryStaffResponseDtoData: {
       readonly staff: components['schemas']['LaboratoryStaffResponseDto'];
+    };
+    readonly JoinConsultationResponseDto: {
+      /** @description When the token stops being accepted. */
+      readonly expires_at: string;
+      /**
+       * @description Derived by the server from the booking, never requested.
+       * @enum {string}
+       */
+      readonly party: JoinConsultationResponseDtoParty;
+      readonly session: components['schemas']['ConsultationSessionSummaryDto'];
+      /** @description Short-lived single-room join token. Never log it or store it on the device. */
+      readonly token: string;
+      /** @description Media server URL the client connects to. */
+      readonly url: string;
     };
     readonly LaboratoryAdministratorSetupDto: {
       /** @example tunde@medcheck.example */
@@ -2532,7 +2687,7 @@ export interface components {
       readonly organization: components['schemas']['OrganizationRegistrationDto'];
       /**
        * Format: password
-       * @description 15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
+       * @description 8+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
        */
       readonly password: string;
     };
@@ -2960,7 +3115,7 @@ export interface components {
       readonly last_name: string;
       /**
        * Format: password
-       * @description 15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
+       * @description 8+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
        */
       readonly password: string;
     };
@@ -2984,7 +3139,7 @@ export interface components {
       readonly organization: components['schemas']['OrganizationRegistrationDto'];
       /**
        * Format: password
-       * @description 15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
+       * @description 8+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
        */
       readonly password: string;
     };
@@ -3305,7 +3460,7 @@ export interface components {
       readonly last_name: string;
       /**
        * Format: password
-       * @description 15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
+       * @description 8+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
        */
       readonly password: string;
     };
@@ -3724,7 +3879,7 @@ export interface components {
        */
       readonly code: string;
       /**
-       * @description New password: 15+ Unicode characters, max 1024 UTF-8 bytes
+       * @description New password: 8+ Unicode characters, max 1024 UTF-8 bytes
        * @example a memorable patient passphrase
        */
       readonly newPassword: string;
@@ -6526,6 +6681,150 @@ export interface operations {
       };
       /** @description Authentication is required */
       readonly 401: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Internal server error */
+      readonly 500: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+    };
+  };
+  readonly PatientConsultationController_getStatus: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        /** @description Booking UUID */
+        readonly bookingId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiSuccessResponseDto'] & {
+            readonly data: components['schemas']['ConsultationStatusResponseDto'];
+          };
+        };
+      };
+      /** @description Authentication is required */
+      readonly 401: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Internal server error */
+      readonly 500: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+    };
+  };
+  readonly PatientConsultationController_connected: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        /** @description Booking UUID */
+        readonly bookingId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiSuccessResponseDto'] & {
+            readonly data: components['schemas']['ConsultationStatusResponseDto'];
+          };
+        };
+      };
+      /** @description Authentication is required */
+      readonly 401: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Not connected to the call */
+      readonly 409: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Internal server error */
+      readonly 500: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+    };
+  };
+  readonly PatientConsultationController_join: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        /** @description Booking UUID */
+        readonly bookingId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiSuccessResponseDto'] & {
+            readonly data: components['schemas']['JoinConsultationResponseDto'];
+          };
+        };
+      };
+      /** @description Authentication is required */
+      readonly 401: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Not joinable right now */
+      readonly 409: {
         headers: {
           readonly [name: string]: unknown;
         };
@@ -9571,6 +9870,201 @@ export interface operations {
       };
     };
   };
+  readonly ProfessionalConsultationController_getStatus: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        /** @description Booking UUID */
+        readonly bookingId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiSuccessResponseDto'] & {
+            readonly data: components['schemas']['ConsultationStatusResponseDto'];
+          };
+        };
+      };
+      /** @description Authentication is required */
+      readonly 401: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Internal server error */
+      readonly 500: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+    };
+  };
+  readonly ProfessionalConsultationController_connected: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        /** @description Booking UUID */
+        readonly bookingId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiSuccessResponseDto'] & {
+            readonly data: components['schemas']['ConsultationStatusResponseDto'];
+          };
+        };
+      };
+      /** @description Authentication is required */
+      readonly 401: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Not connected to the call */
+      readonly 409: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Internal server error */
+      readonly 500: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+    };
+  };
+  readonly ProfessionalConsultationController_end: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        /** @description Booking UUID */
+        readonly bookingId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiSuccessResponseDto'] & {
+            readonly data: components['schemas']['ConsultationStatusResponseDto'];
+          };
+        };
+      };
+      /** @description Authentication is required */
+      readonly 401: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description No active consultation */
+      readonly 409: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Internal server error */
+      readonly 500: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+    };
+  };
+  readonly ProfessionalConsultationController_join: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        /** @description Booking UUID */
+        readonly bookingId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiSuccessResponseDto'] & {
+            readonly data: components['schemas']['JoinConsultationResponseDto'];
+          };
+        };
+      };
+      /** @description Authentication is required */
+      readonly 401: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Not joinable right now */
+      readonly 409: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+      /** @description Internal server error */
+      readonly 500: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['ApiErrorResponseDto'];
+        };
+      };
+    };
+  };
   readonly ProfessionalController_rejectMyBooking: {
     readonly parameters: {
       readonly query?: never;
@@ -10869,6 +11363,38 @@ export enum ChatMessageResponseDtoSender {
   user = 'user',
   ai = 'ai',
 }
+export enum ConsultationSessionSummaryDtoStatus {
+  scheduled = 'scheduled',
+  live = 'live',
+  ended = 'ended',
+  expired = 'expired',
+  cancelled = 'cancelled',
+  failed = 'failed',
+}
+export enum ConsultationStatusResponseDtoReason {
+  not_video = 'not_video',
+  not_confirmed = 'not_confirmed',
+  unpaid = 'unpaid',
+  too_early = 'too_early',
+  window_closed = 'window_closed',
+  session_ended = 'session_ended',
+  rate_limited = 'rate_limited',
+  provider_unavailable = 'provider_unavailable',
+  no_active_session = 'no_active_session',
+  not_connected = 'not_connected',
+  completed_by_professional = 'completed_by_professional',
+  patient_no_show = 'patient_no_show',
+  window_elapsed = 'window_elapsed',
+  cancelled = 'cancelled',
+}
+export enum ConsultationStatusResponseDtoState {
+  unavailable = 'unavailable',
+  upcoming = 'upcoming',
+  open = 'open',
+  in_progress = 'in_progress',
+  completed = 'completed',
+  closed = 'closed',
+}
 export enum ConsultationType {
   chat = 'chat',
   video = 'video',
@@ -10907,6 +11433,10 @@ export enum InviteLaboratoryStaffDtoRole {
   technician = 'technician',
   phlebotomist = 'phlebotomist',
   receptionist = 'receptionist',
+}
+export enum JoinConsultationResponseDtoParty {
+  patient = 'patient',
+  professional = 'professional',
 }
 export enum LaboratoryOperatingHourResponseDtoDay_of_week {
   monday = 'monday',
