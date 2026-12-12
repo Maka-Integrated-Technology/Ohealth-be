@@ -33,6 +33,8 @@ must follow.
     validation limits, object consistency, and deletion semantics.
 12. [Legacy auth retirement](./legacy-auth-retirement-139.md) — removed-surface matrix,
     rollback remnants, and consumer migration notes for issue #139.
+13. [Video consultations](./06-video-consultations.md) — consultation sessions,
+    join authorization, provider tokens, completion, and what is not built yet.
 
 ## Documentation status labels
 
@@ -58,6 +60,8 @@ must follow.
 | Browser refresh-cookie transport                  | Implemented |
 | Encrypted MFA factors                             | Implemented |
 | Public discovery contract                         | Foundation  |
+| Video consultation sessions and tokens            | Foundation  |
+| Video provider webhooks and session sweeper       | Target      |
 | Public speciality catalogue                       | Implemented |
 | Public professional directory                     | Implemented |
 | Public professional details                       | Implemented |
