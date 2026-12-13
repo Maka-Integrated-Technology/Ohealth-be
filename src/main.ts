@@ -25,6 +25,7 @@ async function bootstrap() {
   // security secrets are absent. The delivery key becomes mandatory when
   // the new challenge-producing public flows are enabled.
   app.get(AuthChallengeService).assertConfigured();
+  app.get(AuthChallengeDeliveryService).assertConfigured();
   // This branch replaces live verification/recovery endpoints unconditionally.
   // Reject a disabled flag rather than silently skipping readiness checks.
   if (configService.get<string>('AUTH_CHALLENGE_FLOWS_ENABLED') !== 'true') {
@@ -32,7 +33,8 @@ async function bootstrap() {
       'AUTH_CHALLENGE_FLOWS_ENABLED=true is required for live authentication routes.',
     );
   }
-  await app.get(AuthChallengeDeliveryService).assertLiveFlowReady();
+  // Live auth flows check worker health per request; a worker outage must not
+  // prevent the rest of the API from starting.
   app.get(RegistrationService).assertConfigured();
 
   const browserSessions = app.get(BrowserSessionConfig);

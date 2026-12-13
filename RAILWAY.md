@@ -94,9 +94,11 @@ CORS_ORIGINS=https://staging.ohealthltd.com,http://localhost:5103
 
 ## Auth challenge delivery worker
 
-The API refuses to start until a healthy delivery worker has recorded a recent
-heartbeat (`AUTH_CHALLENGE_FLOWS_ENABLED=true` is required). Run the worker as
-a second Railway service from the same repository and branch:
+The API validates delivery configuration at startup. Live challenge-producing
+auth requests also require a healthy delivery-worker heartbeat and fail closed
+while the worker is unavailable; this does not prevent the rest of the API from
+starting. `AUTH_CHALLENGE_FLOWS_ENABLED=true` is required. Run the worker as a
+second Railway service from the same repository and branch:
 
 1. Create a service from this repository on the `staging` branch.
 2. In the service settings, set the config file path to
@@ -105,8 +107,11 @@ a second Railway service from the same repository and branch:
 3. Give it these variables, using references to the API service so the secrets
    stay identical: `NODE_ENV`, `DATABASE_URL`, `DB_SSL`,
    `AUTH_CHALLENGE_PEPPER`, `AUTH_CHALLENGE_DELIVERY_KEY`, `MAIL_MAILER`,
-   `RESEND_API_KEY`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`, `FRONTEND_URL`
-   (for example `${{ohealth-staging-server.AUTH_CHALLENGE_PEPPER}}`).
+   `AUTH_RECOVERY_CONTINUATION_URL`, `RESEND_API_KEY`, `MAIL_FROM_ADDRESS`,
+   `MAIL_FROM_NAME`, `FRONTEND_URL` (for example
+   `${{ohealth-staging-server.AUTH_CHALLENGE_PEPPER}}`). The worker validates
+   `AUTH_RECOVERY_CONTINUATION_URL` at startup just like the API, so configure
+   the same URL on both services.
 
 The API also needs `AUTH_CHALLENGE_PEPPER`, `AUTH_CHALLENGE_DELIVERY_KEY`
 (base64-encoded 32 bytes, 44 characters ending in `=`),
