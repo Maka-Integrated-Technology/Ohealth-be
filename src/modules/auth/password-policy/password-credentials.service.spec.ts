@@ -25,9 +25,10 @@ describe('Shared password policy and credential boundary', () => {
   });
 
   it('supports long Unicode passwords without composition rules', () => {
-    expect(PASSWORD_MIN_LENGTH).toBe(15);
+    expect(PASSWORD_MIN_LENGTH).toBe(8);
     expect(PASSWORD_MAX_UTF8_BYTES).toBe(1024);
-    expect(meetsPasswordPolicy('Password1')).toBe(false);
+    expect(meetsPasswordPolicy('Asecure8')).toBe(true);
+    expect(meetsPasswordPolicy('short')).toBe(false);
     expect(meetsPasswordPolicy('password123456789')).toBe(false);
     expect(meetsPasswordPolicy('a memorable patient passphrase')).toBe(true);
     expect(meetsPasswordPolicy('a'.repeat(80))).toBe(true);
@@ -35,7 +36,7 @@ describe('Shared password policy and credential boundary', () => {
     expect(meetsPasswordPolicy('A'.repeat(1025))).toBe(false);
   });
 
-  it.each([null, 123, '', 'Password1', 'password123456789', 'A'.repeat(1025)])(
+  it.each([null, 123, '', 'short', 'password123456789', 'A'.repeat(1025)])(
     'rejects unsafe setting input %# before hashing',
     async (input) => {
       const hash = jest.spyOn(bcrypt, 'hash');

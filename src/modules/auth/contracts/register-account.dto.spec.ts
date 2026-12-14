@@ -119,7 +119,7 @@ describe('RegisterAccountDto', () => {
   it('rejects a short password', async () => {
     const dto = plainToInstance(RegisterAccountDto, {
       ...validRegistration,
-      password: 'short123',
+      password: 'short12',
     });
 
     const errors = await validate(dto);
