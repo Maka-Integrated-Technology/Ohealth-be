@@ -11,7 +11,7 @@ const OUTPUT = resolve(
 // SecLists 100k-most-used-passwords-NCSC.txt, pinned upstream Git blob.
 // Changing this fingerprint requires a documented source review.
 const PINNED_SOURCE_BLOB = '38eb37702244f55fda75cab281eb2145cd7685b6';
-const MIN_LENGTH = 15;
+const MIN_LENGTH = 8;
 
 // Exact, whole-password context-specific entries; no substring matching.
 const CONTEXT_ENTRIES = [

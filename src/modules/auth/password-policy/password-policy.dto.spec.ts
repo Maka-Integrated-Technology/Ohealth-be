@@ -69,8 +69,8 @@ describe('One password policy across all account intents', () => {
     'rejects weak and pathological values in $type.name',
     async ({ type, field, base }) => {
       for (const value of [
-        'Password1',
-        'short phrase',
+        'short',
+        'seven!!',
         'password123456789',
         'A'.repeat(1025),
       ]) {

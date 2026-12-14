@@ -2120,7 +2120,7 @@ export interface components {
        */
       readonly currentPassword: string;
       /**
-       * @description New password: 15+ Unicode characters, max 1024 UTF-8 bytes
+       * @description New password: 8+ Unicode characters, max 1024 UTF-8 bytes
        * @example a memorable patient passphrase
        */
       readonly newPassword: string;
@@ -2371,7 +2371,7 @@ export interface components {
       readonly organization: components['schemas']['OrganizationRegistrationDto'];
       /**
        * Format: password
-       * @description 15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
+       * @description 8+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
        */
       readonly password: string;
     };
@@ -2532,7 +2532,7 @@ export interface components {
       readonly organization: components['schemas']['OrganizationRegistrationDto'];
       /**
        * Format: password
-       * @description 15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
+       * @description 8+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
        */
       readonly password: string;
     };
@@ -2960,7 +2960,7 @@ export interface components {
       readonly last_name: string;
       /**
        * Format: password
-       * @description 15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
+       * @description 8+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
        */
       readonly password: string;
     };
@@ -2984,7 +2984,7 @@ export interface components {
       readonly organization: components['schemas']['OrganizationRegistrationDto'];
       /**
        * Format: password
-       * @description 15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
+       * @description 8+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
        */
       readonly password: string;
     };
@@ -3305,7 +3305,7 @@ export interface components {
       readonly last_name: string;
       /**
        * Format: password
-       * @description 15+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
+       * @description 8+ Unicode characters, no composition rule, max 1024 UTF-8 bytes
        */
       readonly password: string;
     };
@@ -3724,7 +3724,7 @@ export interface components {
        */
       readonly code: string;
       /**
-       * @description New password: 15+ Unicode characters, max 1024 UTF-8 bytes
+       * @description New password: 8+ Unicode characters, max 1024 UTF-8 bytes
        * @example a memorable patient passphrase
        */
       readonly newPassword: string;
