@@ -50,6 +50,7 @@ function gitBlobHash(bytes) {
     .digest('hex');
 }
 function quote(text) {
+  if (text.includes("'") && !text.includes('"')) return JSON.stringify(text);
   return "'" + text
     .replaceAll('\\', '\\\\')
     .replaceAll("'", "\\'")
