@@ -14,6 +14,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { BookingModule } from './modules/booking/booking.module';
 import { ChatModule } from './modules/chat/chat.module';
+import { ConsultationModule } from './modules/consultation/consultation.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { LaboratoryModule } from './modules/laboratory/laboratory.module';
 import { OrganizationModule } from './modules/organization/organization.module';
@@ -58,6 +59,7 @@ import { isOpenApiContractGenerationEnabled } from './openapi/openapi-generation
     ProfessionalModule,
     BookingModule,
     ChatModule,
+    ConsultationModule,
     IdentityModule,
     LaboratoryModule,
     OrganizationModule,
