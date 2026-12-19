@@ -71,6 +71,7 @@ describe('One password policy across all account intents', () => {
       for (const value of [
         'Pass1!x',
         'short',
+        'seven!!',
         'password123456789',
         'A'.repeat(1025),
       ]) {
