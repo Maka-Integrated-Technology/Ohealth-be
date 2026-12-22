@@ -100,6 +100,20 @@ export default () => ({
     forcePathStyle: process.env.OBJECT_STORAGE_FORCE_PATH_STYLE ?? 'false',
   },
 
+  consultation: {
+    videoEnabled: process.env.CONSULTATION_VIDEO_ENABLED === 'true',
+    provider: (process.env.CONSULTATION_VIDEO_PROVIDER ?? 'livekit')
+      .trim()
+      .toLowerCase(),
+    // Off until payments exist: bookings are never marked paid today.
+    requirePayment: process.env.CONSULTATION_REQUIRE_PAYMENT === 'true',
+    livekit: {
+      url: process.env.LIVEKIT_URL,
+      apiKey: process.env.LIVEKIT_API_KEY,
+      apiSecret: process.env.LIVEKIT_API_SECRET,
+    },
+  },
+
   isTest(): boolean {
     return process.env.NODE_ENV === 'test';
   },
