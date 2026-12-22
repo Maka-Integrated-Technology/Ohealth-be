@@ -1,16 +1,22 @@
 # Railway staging deployment
 
-The repository includes a `railway.toml` that builds the application with the
-Dockerfile, runs TypeORM migrations before deployment, starts the compiled
-NestJS application, and checks `GET /health`.
+Build and deploy settings live on each Railway service, not in the repository.
+Railway's config-as-code (`railway.toml` / `railway.json`) is deprecated and
+stops being read on 2027-01-01. Do not add a `railway.toml` back: Railway
+applies a root config file to every service in the project that has no config
+file path of its own, and new services can no longer set one. That is how the
+worker ended up building the API image. The settings each service needs are
+listed under [API service settings](#api-service-settings) and
+[Auth challenge delivery worker](#auth-challenge-delivery-worker).
 
 ## Create the staging environment
 
 1. Create a Railway project from this GitHub repository.
 2. Set the deployment branch to `staging`.
 3. Add a Railway PostgreSQL service to the project.
-4. Add the variables below to the API service.
-5. Generate a Railway domain, or attach `api.staging.ohealthltd.com`.
+4. Apply the [API service settings](#api-service-settings) to the API service.
+5. Add the variables below to the API service.
+6. Generate a Railway domain, or attach `api.staging.ohealthltd.com`.
 
 Railway deploys every push to the connected branch. The existing EC2 GitHub
 Actions workflow is independent and should be disabled for the `staging`
@@ -99,9 +105,20 @@ heartbeat (`AUTH_CHALLENGE_FLOWS_ENABLED=true` is required). Run the worker as
 a second Railway service from the same repository and branch:
 
 1. Create a service from this repository on the `staging` branch.
-2. In the service settings, set the config file path to
-   `/deploy/auth-challenge-worker/railway.toml`. Without it Railway applies the
-   root `railway.toml` and runs the API image instead of the worker.
+2. In the service settings, set:
+   - Builder: Dockerfile, with Dockerfile path
+     `deploy/auth-challenge-worker/Dockerfile`
+   - Start command: leave empty so the Dockerfile `CMD` runs, or set
+     `npm run auth-challenge-delivery:dispatch -- --continuous --batch-size=10 --interval-seconds=5`
+   - Restart policy: Always
+   - No healthcheck and no pre-deploy command. The worker has no HTTP server,
+     and the API service owns migrations.
+
+   Confirm in the build logs that the image is built from `node:24-alpine` and
+   that the step `node scripts/maintenance/check-worker-templates.cjs`
+   runs. If the build uses `node:24-slim`, the service is building the API image
+   and will crash with `Cannot find module './dispatch-auth-challenge-deliveries.ts'`.
+
 3. Give it these variables, using references to the API service so the secrets
    stay identical: `NODE_ENV`, `DATABASE_URL`, `DB_SSL`,
    `AUTH_CHALLENGE_PEPPER`, `AUTH_CHALLENGE_DELIVERY_KEY`, `MAIL_MAILER`,
@@ -114,13 +131,15 @@ The API also needs `AUTH_CHALLENGE_PEPPER`, `AUTH_CHALLENGE_DELIVERY_KEY`
 `REGISTRATION_PRIVACY_VERSION`, `REGISTRATION_IDEMPOTENCY_PEPPER` and
 `AUTH_RECOVERY_CONTINUATION_URL`.
 
-## Deployment behavior
+## API service settings
 
-- Build: the repository `Dockerfile`
-- Pre-deploy: `npm run migration:run:prod`
-- Start: `npm run start:prod`
-- Health check: `/health`
-- Restart policy: retry failed processes up to 10 times
+Set these in the API service's settings:
+
+- Builder: Dockerfile, with Dockerfile path `Dockerfile`
+- Pre-deploy command: `npm run migration:run:prod`
+- Start command: `npm run start:prod`
+- Healthcheck path: `/health`, timeout 300 seconds
+- Restart policy: On failure, up to 10 retries
 
 Migrations run once in Railway's pre-deploy phase rather than once per replica.
 If a migration fails, Railway does not promote the new deployment.
