@@ -83,13 +83,20 @@ export class AuthChallengeDeliveryService {
     await this.assertWorkerReady(manager);
   }
 
-  /** Live producers are disabled if no healthy dispatcher has checked in. */
+  /**
+   * Live producers are disabled if no healthy dispatcher has checked in, or
+   * if a delivery has been due for 120 seconds without being claimed. Age
+   * counts from `available_at`, not `created_at`: a delivery waiting out its
+   * retry delay is not a stuck backlog and must not block every producer.
+   */
   async assertWorkerReady(manager?: EntityManager): Promise<void> {
     const query = manager ?? this.dataSource;
     const rows: Array<{ id: string }> = await query.query(
       'SELECT id FROM auth_challenge_worker_heartbeat ' +
         "WHERE id = 'delivery' AND last_seen_at > now() - interval '30 seconds' " +
-        'AND oldest_pending_seconds < 120 AND expired_leases = 0',
+        'AND expired_leases = 0 AND NOT EXISTS (' +
+        'SELECT 1 FROM auth_challenge_deliveries ' +
+        "WHERE status = 'pending' AND available_at <= now() - interval '120 seconds')",
     );
     if (!rows.length) {
       throw new Error('Auth challenge delivery worker is not healthy.');

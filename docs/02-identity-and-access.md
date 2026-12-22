@@ -62,6 +62,13 @@ maps to Healthcare Professional and does not create a separate signup intent.
 
 Registration does not return an ordinary access or refresh token.
 
+Registration and other code-issuing flows fail closed with
+`SERVICE_TEMPORARILY_UNAVAILABLE` when the delivery worker is not ready: its
+heartbeat is stale, a lease has expired, or a delivery has been due for 120
+seconds without being claimed. A delivery waiting to retry after a provider
+rejection does not count, so one undeliverable address cannot block everyone
+else's registration. See `auth-challenge-foundation.md`.
+
 ## Authentication challenges
 
 Email verification, password reset, invitation, and MFA use purpose-bound

@@ -5,8 +5,10 @@
 The transactional outbox table is a foundation. Issue #75 currently implements
 shared PostgreSQL authentication rate-limit buckets and a dedicated PostgreSQL
 challenge-delivery worker with encrypted envelopes, recoverable leases, fencing
-and readiness heartbeats. Its commands, deployment order and rollback procedure
-are documented in `auth-challenge-foundation.md`. Redis and BullMQ remain target
+and readiness heartbeats. Live producers fail closed when the worker heartbeat
+is stale, a lease has expired, or a delivery has been due (not merely pending in
+its retry delay) for 120 seconds. Its commands, readiness rule, deployment order
+and rollback procedure are documented in `auth-challenge-foundation.md`. Redis and BullMQ remain target
 infrastructure; the queue design below describes that target, not the current
 authentication worker. PR #113 migrates the live public authentication routes
 to the PostgreSQL challenge-delivery worker. Issue #75 remains open for the

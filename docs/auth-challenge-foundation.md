@@ -96,23 +96,44 @@ recipient addresses, codes, envelope contents or tokens.
 ## Heartbeat, readiness and monitoring
 
 After each successful continuous batch, the worker publishes aggregate queue
-metrics to `auth_challenge_worker_heartbeat` under `id = 'delivery'`:
+metrics to `auth_challenge_worker_heartbeat` under `id = 'delivery'`. Live
+producers check readiness inside their transaction and fail closed unless all
+of these hold:
 
-| Signal                             | Live readiness requirement |
-| ---------------------------------- | -------------------------- |
-| Last successful database heartbeat | Newer than 30 seconds      |
-| Oldest pending delivery            | Less than 120 seconds old  |
-| Expired processing leases          | Zero                       |
+| Signal                                     | Live readiness requirement               |
+| ------------------------------------------ | ---------------------------------------- |
+| Last successful database heartbeat         | Newer than 30 seconds                    |
+| Expired processing leases (heartbeat)      | Zero                                     |
+| Oldest **due** pending delivery (live row) | Due (`available_at <= now()`) under 120s |
+
+Backlog age counts from when a delivery became claimable (`available_at`), not
+from `created_at`. A delivery the provider rejected waits 120 seconds before
+each retry, for up to five attempts (about eight minutes); while it waits it is
+not due and does not affect readiness. One undeliverable recipient therefore
+cannot make registration, resend, recovery or login codes unavailable for
+everyone. A dead worker (stale heartbeat), a crashed claim (expired lease) or a
+worker that stops claiming due work (due for 120 seconds) still fails readiness.
+The backlog check reads `auth_challenge_deliveries` through the partial
+`IDX_auth_delivery_pending` index.
+
+Trade-off: a provider-wide outage also shows up as retries rather than a due
+backlog, so it no longer blocks registration on its own. New accounts still get
+a code when the provider recovers within the retry window, or can resend. Alert
+on sustained `retried` counts and on `oldest_pending_seconds`.
 
 The worker logs aggregate accepted/retried/discarded/pending counts, expired
-leases, oldest pending age, and the number of expired rate buckets pruned. It
-emits a backlog warning when pending age is at least 120 seconds or any
-processing lease has expired. Infrastructure must collect these signals and
-alert; the example does not provision alert delivery. Slow provider batches can
-age the heartbeat and intentionally fail readiness.
+leases, oldest pending age (`oldest_pending_seconds`, from `created_at` and
+including retry waits), oldest due age (`oldest_due_seconds`), and the number
+of expired rate buckets pruned. The heartbeat's `oldest_pending_seconds` column
+is the same telemetry value and is not a readiness input. The worker emits a
+backlog warning when due age is at least 120 seconds or any processing lease has
+expired. Infrastructure must collect these signals and alert; the example does
+not provision alert delivery. Slow provider batches can age the heartbeat and
+intentionally fail readiness.
 
 The health file defaults to `/tmp/ohealth-challenge-worker-heartbeat`; it is
-updated only after a successful continuous database cycle with healthy backlog.
+updated only after a successful continuous database cycle with healthy backlog
+(due age under 120 seconds and no expired leases).
 `AUTH_CHALLENGE_WORKER_HEALTH_FILE` can override it for custom deployments; update
 the healthcheck path too. The Compose healthcheck requires file age below 30
 seconds, checks every 15 seconds with a five-second timeout and two retries,

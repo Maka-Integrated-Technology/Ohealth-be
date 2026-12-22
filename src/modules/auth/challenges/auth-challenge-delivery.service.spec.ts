@@ -155,6 +155,21 @@ describe('leased and encrypted authentication delivery', () => {
     );
   });
 
+  it('measures backlog from when a delivery became due, not when it was created', async () => {
+    manager.query.mockResolvedValue([{ id: 'delivery' }]);
+    await service.assertWorkerReady(manager as unknown as EntityManager);
+    const sql = manager.query.mock.calls[0][0] as string;
+    expect(sql).toContain("last_seen_at > now() - interval '30 seconds'");
+    expect(sql).toContain('expired_leases = 0');
+    expect(sql).toContain(
+      "status = 'pending' AND available_at <= now() - interval '120 seconds'",
+    );
+    // A retry waiting on its delay keeps an old created_at; that must not
+    // make the whole platform unready.
+    expect(sql).not.toContain('created_at');
+    expect(sql).not.toContain('oldest_pending_seconds');
+  });
+
   it('refuses live challenge issuance without a healthy dispatcher', async () => {
     config.get.mockImplementation((name: string) => {
       if (name === 'AUTH_CHALLENGE_DELIVERY_KEY') return key;

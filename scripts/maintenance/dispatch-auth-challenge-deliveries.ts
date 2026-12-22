@@ -97,17 +97,24 @@ async function main(): Promise<void> {
         pending: string;
         expired_leases: string;
         oldest_pending_seconds: string | null;
+        oldest_due_seconds: string | null;
       }> = await dataSource.query(
         'SELECT ' +
           "COUNT(*) FILTER (WHERE status = 'pending')::text AS pending, " +
           "COUNT(*) FILTER (WHERE status = 'processing' AND lease_expires_at < now())::text AS expired_leases, " +
-          "EXTRACT(EPOCH FROM now() - MIN(created_at) FILTER (WHERE status = 'pending'))::text AS oldest_pending_seconds " +
+          "EXTRACT(EPOCH FROM now() - MIN(created_at) FILTER (WHERE status = 'pending'))::text AS oldest_pending_seconds, " +
+          // Readiness backlog: how long a claimable delivery has waited. A
+          // delivery in its retry delay is not due and does not count.
+          "EXTRACT(EPOCH FROM now() - MIN(available_at) FILTER (WHERE status = 'pending' AND available_at <= now()))::text AS oldest_due_seconds " +
           'FROM auth_challenge_deliveries',
       );
       const pending = Number(metrics[0]?.pending ?? 0);
       const expiredLeases = Number(metrics[0]?.expired_leases ?? 0);
       const oldestSeconds = Math.ceil(
         Number(metrics[0]?.oldest_pending_seconds ?? 0),
+      );
+      const oldestDueSeconds = Math.ceil(
+        Number(metrics[0]?.oldest_due_seconds ?? 0),
       );
       process.stdout.write(
         'Challenge delivery accepted=' +
@@ -122,15 +129,18 @@ async function main(): Promise<void> {
           expiredLeases +
           ' oldest_pending_seconds=' +
           oldestSeconds +
+          ' oldest_due_seconds=' +
+          oldestDueSeconds +
           ' rate_buckets_pruned=' +
           rateBucketsPruned +
           '\n',
       );
-      if (oldestSeconds >= 120 || expiredLeases > 0) {
+      if (oldestDueSeconds >= 120 || expiredLeases > 0) {
         process.stderr.write('Challenge delivery backlog needs attention.\n');
       }
       // A committed, aggregate-only heartbeat lets live API producers fail
-      // closed when the dispatcher stops or the queue becomes dangerously old.
+      // closed when the dispatcher stops. The API checks due backlog live;
+      // oldest_pending_seconds here is telemetry, including retry waits.
       if (options.continuous) {
         await dataSource.query(
           'INSERT INTO auth_challenge_worker_heartbeat ' +
@@ -146,7 +156,7 @@ async function main(): Promise<void> {
       // The health file updates only after a successful DB cycle.
       // Infrastructure checks must alert on a stale heartbeat and queue age.
       if (options.continuous) {
-        if (oldestSeconds < 120 && expiredLeases === 0) {
+        if (oldestDueSeconds < 120 && expiredLeases === 0) {
           await writeFile(
             env.AUTH_CHALLENGE_WORKER_HEALTH_FILE ??
               '/tmp/ohealth-challenge-worker-heartbeat',
