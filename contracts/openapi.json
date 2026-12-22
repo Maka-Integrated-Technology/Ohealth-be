@@ -982,6 +982,107 @@
         ],
         "type": "object"
       },
+      "ConsultationSessionSummaryDto": {
+        "properties": {
+          "closes_at": {
+            "description": "Last instant either party may join.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "opens_at": {
+            "description": "Earliest instant either party may join.",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "scheduled",
+              "live",
+              "ended",
+              "expired",
+              "cancelled",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "opens_at",
+          "closes_at"
+        ],
+        "type": "object"
+      },
+      "ConsultationStatusResponseDto": {
+        "properties": {
+          "booking_id": {
+            "type": "string"
+          },
+          "can_join": {
+            "description": "Computed from the server clock. Clients must not do date maths.",
+            "type": "boolean"
+          },
+          "closes_at": {
+            "type": "string"
+          },
+          "opens_at": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "not_video",
+              "not_confirmed",
+              "unpaid",
+              "too_early",
+              "window_closed",
+              "session_ended",
+              "rate_limited",
+              "provider_unavailable",
+              "no_active_session",
+              "not_connected",
+              "completed_by_professional",
+              "patient_no_show",
+              "window_elapsed",
+              "cancelled"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "session_status": {
+            "enum": [
+              "scheduled",
+              "live",
+              "ended",
+              "expired",
+              "cancelled",
+              "failed"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unavailable",
+              "upcoming",
+              "open",
+              "in_progress",
+              "completed",
+              "closed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "booking_id",
+          "state",
+          "can_join",
+          "opens_at",
+          "closes_at"
+        ],
+        "type": "object"
+      },
       "ConsultationType": {
         "enum": [
           "chat",
@@ -1546,6 +1647,41 @@
         },
         "required": [
           "staff"
+        ],
+        "type": "object"
+      },
+      "JoinConsultationResponseDto": {
+        "properties": {
+          "expires_at": {
+            "description": "When the token stops being accepted.",
+            "type": "string"
+          },
+          "party": {
+            "description": "Derived by the server from the booking, never requested.",
+            "enum": [
+              "patient",
+              "professional"
+            ],
+            "type": "string"
+          },
+          "session": {
+            "$ref": "#/components/schemas/ConsultationSessionSummaryDto"
+          },
+          "token": {
+            "description": "Short-lived single-room join token. Never log it or store it on the device.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Media server URL the client connects to.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "token",
+          "expires_at",
+          "party",
+          "session"
         ],
         "type": "object"
       },
@@ -10823,6 +10959,242 @@
         ]
       }
     },
+    "/api/bookings/{bookingId}/consultation": {
+      "get": {
+        "operationId": "PatientConsultationController_getStatus",
+        "parameters": [
+          {
+            "description": "Booking UUID",
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ConsultationStatusResponseDto"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Authentication is required"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whether the patient can join this booking’s video consultation",
+        "tags": [
+          "Consultations"
+        ]
+      }
+    },
+    "/api/bookings/{bookingId}/consultation/connected": {
+      "post": {
+        "operationId": "PatientConsultationController_connected",
+        "parameters": [
+          {
+            "description": "Booking UUID",
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ConsultationStatusResponseDto"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Authentication is required"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Not connected to the call"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report that the client connected; the server confirms it with the video provider",
+        "tags": [
+          "Consultations"
+        ]
+      }
+    },
+    "/api/bookings/{bookingId}/consultation/join": {
+      "post": {
+        "operationId": "PatientConsultationController_join",
+        "parameters": [
+          {
+            "description": "Booking UUID",
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/JoinConsultationResponseDto"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Authentication is required"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Not joinable right now"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a short-lived token to join the video consultation",
+        "tags": [
+          "Consultations"
+        ]
+      }
+    },
     "/api/bookings/{id}": {
       "get": {
         "operationId": "BookingController_findOne",
@@ -14934,6 +15306,324 @@
         "summary": "Accept an appointment request",
         "tags": [
           "Professionals"
+        ]
+      }
+    },
+    "/api/professionals/me/bookings/{bookingId}/consultation": {
+      "get": {
+        "operationId": "ProfessionalConsultationController_getStatus",
+        "parameters": [
+          {
+            "description": "Booking UUID",
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ConsultationStatusResponseDto"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Authentication is required"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whether the professional can join this video consultation",
+        "tags": [
+          "Consultations"
+        ]
+      }
+    },
+    "/api/professionals/me/bookings/{bookingId}/consultation/connected": {
+      "post": {
+        "operationId": "ProfessionalConsultationController_connected",
+        "parameters": [
+          {
+            "description": "Booking UUID",
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ConsultationStatusResponseDto"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Authentication is required"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Not connected to the call"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report that the client connected; the server confirms it with the video provider",
+        "tags": [
+          "Consultations"
+        ]
+      }
+    },
+    "/api/professionals/me/bookings/{bookingId}/consultation/end": {
+      "post": {
+        "operationId": "ProfessionalConsultationController_end",
+        "parameters": [
+          {
+            "description": "Booking UUID",
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ConsultationStatusResponseDto"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Authentication is required"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "No active consultation"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End the consultation. Only the professional can complete it.",
+        "tags": [
+          "Consultations"
+        ]
+      }
+    },
+    "/api/professionals/me/bookings/{bookingId}/consultation/join": {
+      "post": {
+        "operationId": "ProfessionalConsultationController_join",
+        "parameters": [
+          {
+            "description": "Booking UUID",
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/JoinConsultationResponseDto"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Authentication is required"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Not joinable right now"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a short-lived token to join the video consultation",
+        "tags": [
+          "Consultations"
         ]
       }
     },
