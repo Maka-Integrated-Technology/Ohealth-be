@@ -2043,6 +2043,44 @@ integration('Live challenge routes on actual HTTP and PostgreSQL', () => {
       .expect(400);
   }, 20_000);
 
+  it('lets an account that never verified recover by email and then log in', async () => {
+    const user = await createUser('stuck-signup', 'pending_verification');
+    const password = 'a memorable recovered passphrase';
+    await request(app.getHttpServer())
+      .post('/api/auth/forgot-password')
+      .send({ email: user.email })
+      .expect(202);
+    await delivery.dispatchBatch(1);
+    const code = mail.mock.calls[mail.mock.calls.length - 1][0].templateData
+      .otp as string;
+    const challenges: Array<{ id: string }> = await database.query(
+      'SELECT id FROM auth_challenges WHERE subject_user_id = $1 AND purpose = $2',
+      [user.id, AuthChallengePurpose.PASSWORD_RECOVERY],
+    );
+    expect(challenges).toHaveLength(1);
+    await request(app.getHttpServer())
+      .post('/api/auth/reset-password')
+      .send({
+        challenge_id: challenges[0].id,
+        code,
+        newPassword: password,
+      })
+      .expect(201);
+    const saved: Array<{
+      account_status: string;
+      email_verified_at: Date | null;
+    }> = await database.query(
+      'SELECT account_status, email_verified_at FROM users WHERE id = $1',
+      [user.id],
+    );
+    expect(saved[0].account_status).toBe('active');
+    expect(saved[0].email_verified_at).not.toBeNull();
+    await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email: user.email, password })
+      .expect(200);
+  });
+
   it('registers and verifies contact through the real HTTP service, then rejects replay', async () => {
     const email = 'signup+' + randomUUID() + '@example.test';
     const registered = await request(app.getHttpServer())

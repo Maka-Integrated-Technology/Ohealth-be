@@ -326,6 +326,33 @@ describe('SecureAuthChallengeFlowsService', () => {
     expect(recordInTransaction).toHaveBeenCalledTimes(1);
   });
 
+  it('activates an unverified account when its recovery code is used', async () => {
+    manager.findOne.mockResolvedValueOnce({ ...user });
+    await service.completeRecovery(CHALLENGE, '123456', 'new-secret-hash');
+    expect(manager.save).toHaveBeenCalledWith(
+      User,
+      expect.objectContaining({
+        account_status: AccountStatus.ACTIVE,
+        email_verified_at: expect.any(Date),
+      }),
+    );
+    expect(manager.update).toHaveBeenCalledWith(
+      User,
+      ID,
+      expect.objectContaining({ password: 'new-secret-hash' }),
+    );
+  });
+
+  it.each([
+    [AccountStatus.PENDING_VERIFICATION, 1],
+    [AccountStatus.SUSPENDED, 0],
+    [AccountStatus.DEACTIVATED, 0],
+  ])('queues recovery for a %s account %i time(s)', async (status, times) => {
+    manager.findOne.mockResolvedValueOnce({ ...user, account_status: status });
+    await service.requestRecovery('ada@example.test');
+    expect(queueInTransaction).toHaveBeenCalledTimes(times);
+  });
+
   it.each([AccountStatus.SUSPENDED, AccountStatus.DEACTIVATED])(
     'refuses recovery after account state changed to %s',
     async (status) => {
@@ -353,7 +380,7 @@ describe('SecureAuthChallengeFlowsService', () => {
     expect(response).toMatchObject({ challenge_id: CHALLENGE });
   });
 
-  it('replaces recovery by opaque handle only for an active verified account', async () => {
+  it('replaces recovery by opaque handle for an active verified account', async () => {
     manager.query.mockResolvedValueOnce([{ subject_user_id: ID }]);
     manager.findOne.mockResolvedValueOnce({
       ...user,

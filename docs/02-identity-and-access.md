@@ -101,6 +101,11 @@ email-based recovery remains generic and returns no handle. Stable error codes,
 retry metadata, and the trusted recovery-link contract are documented in
 `auth-challenge-continuation.md`.
 
+Recovery is also available to accounts that never finished email verification.
+Completing it proves mailbox ownership, so it verifies the email, activates the
+account, and replaces the password. Suspended and deactivated accounts stay
+ineligible and receive the same generic response.
+
 Raw codes and reset tokens must not enter PostgreSQL, logs, outbox events, failed
 jobs, or analytics.
 
