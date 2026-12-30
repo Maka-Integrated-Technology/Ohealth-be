@@ -236,7 +236,7 @@ npm run start:prod
 | `TOKEN_ACCESS_DURATION`        | Required access-token expiry, maximum 15 minutes                                               | -                              |
 | `TOKEN_REFRESH_DURATION`       | Required absolute session expiry, maximum 30 days                                              | -                              |
 | `CORS_ORIGINS`                 | Exact comma-separated browser origins                                                          | -                              |
-| `AUTH_BROWSER_SESSION_ENABLED` | Enable secure browser refresh-cookie routes; deployed environments require exact HTTPS origins | `false`                        |
+| `AUTH_BROWSER_SESSION_ENABLED` | Enable secure browser refresh-cookie routes; deployed environments require exact HTTPS origins | on when `CORS_ORIGINS` is set  |
 | `OPENROUTER_API_KEY`           | OpenRouter API key for AI chat                                                                 | -                              |
 | `OPENROUTER_BASE_URL`          | OpenRouter API base URL                                                                        | `https://openrouter.ai/api/v1` |
 | `OPENROUTER_MODEL`             | OpenRouter model name                                                                          | `gpt-4-turbo`                  |

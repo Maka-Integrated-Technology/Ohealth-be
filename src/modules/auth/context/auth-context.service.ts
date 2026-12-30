@@ -130,8 +130,9 @@ export class AuthContextService {
       this.hasPersona(activePersonas, UserPersonaType.HEALTHCARE_PROFESSIONAL)
     ) {
       capabilities.add(AuthCapability.PERSONA_PROFESSIONAL);
+      // Granted before a practice profile exists: onboarding is what creates it.
+      capabilities.add(AuthCapability.PROFESSIONAL_ONBOARDING);
       if (professional) {
-        capabilities.add(AuthCapability.PROFESSIONAL_ONBOARDING);
         capabilities.add(AuthCapability.PROFESSIONAL_VERIFICATION);
         if (
           professional.is_active &&
