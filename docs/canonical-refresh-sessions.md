@@ -41,8 +41,11 @@ refresh never reads the browser cookie.
 Cookie-authenticated requests require an exact configured `Origin` and
 `X-OHealth-Client: browser`. Request bodies, when present, must be JSON. Missing,
 `null`, wildcard, reflected, regex-wide, and unapproved origins fail closed.
+Browser sessions are enabled whenever browser origins are configured; set
+`AUTH_BROWSER_SESSION_ENABLED=false` to turn them off.
 When browser sessions are enabled, staging and production startup require at
-least one exact HTTPS `CORS_ORIGINS` entry. Browser applications and the API are
+least one exact HTTPS `CORS_ORIGINS` entry; staging also accepts listed
+`http://localhost` origins for dashboard development. Browser applications and the API are
 assumed to remain under the approved same registrable HTTPS site; changing that
 topology requires a separate `SameSite` security review.
 

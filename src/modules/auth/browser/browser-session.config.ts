@@ -28,8 +28,18 @@ const LOCAL_ENVIRONMENTS = new Set([
 export class BrowserSessionConfig {
   constructor(private readonly config: ConfigService) {}
 
+  /**
+   * On whenever browser origins are configured, unless the flag says otherwise.
+   * The dashboard has no other way to sign in, so a missing flag must not
+   * silently disable it. The guard still requires an exact approved origin.
+   */
   isEnabled(): boolean {
-    return this.config.get<string>('AUTH_BROWSER_SESSION_ENABLED') === 'true';
+    const flag = this.config
+      .get<string>('AUTH_BROWSER_SESSION_ENABLED')
+      ?.trim()
+      .toLowerCase();
+    if (flag) return flag === 'true';
+    return this.config.get<string[]>('cors.origins', []).length > 0;
   }
 
   allowedOrigins(): string[] {
@@ -81,6 +91,11 @@ export class BrowserSessionConfig {
     };
   }
 
+  /** Lets developers run the dashboard on localhost against staging. */
+  private isStagingLocalhost(origin: URL): boolean {
+    return this.environment() === 'staging' && origin.hostname === 'localhost';
+  }
+
   private isDeployedEnvironment(): boolean {
     return DEPLOYED_ENVIRONMENTS.has(this.environment());
   }
@@ -111,7 +126,11 @@ export class BrowserSessionConfig {
     ) {
       throw new Error('CORS_ORIGINS entries must be exact origins.');
     }
-    if (this.isDeployedEnvironment() && parsed.protocol !== 'https:') {
+    if (
+      this.isDeployedEnvironment() &&
+      parsed.protocol !== 'https:' &&
+      !this.isStagingLocalhost(parsed)
+    ) {
       throw new Error(
         'CORS_ORIGINS entries must use HTTPS in staging and production.',
       );

@@ -39,6 +39,9 @@ HASH_SALT=10
 
 FRONTEND_URL=https://staging.ohealthltd.com
 CORS_ORIGINS=https://staging.ohealthltd.com
+# Dashboard sign-in. CORS_ORIGINS entries must be HTTPS or the API won't start;
+# staging also accepts http://localhost:<port> for dashboard developers.
+AUTH_BROWSER_SESSION_ENABLED=true
 
 MAIL_MAILER=resend
 RESEND_API_KEY=<resend API key>
@@ -95,7 +98,7 @@ Multiple frontend origins can be supplied as a comma-separated
 `CORS_ORIGINS` value, for example:
 
 ```env
-CORS_ORIGINS=https://staging.ohealthltd.com,http://localhost:5103
+CORS_ORIGINS=https://dashboard.ohealthltd.com,http://localhost:5100
 ```
 
 ## Auth challenge delivery worker

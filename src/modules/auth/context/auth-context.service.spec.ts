@@ -102,14 +102,14 @@ describe('AuthContextService', () => {
     expect(context.memberships[0].organization_id).toBe('org-id');
   });
 
-  it('grants the persona capability before practice onboarding', async () => {
+  it('grants only onboarding before the practice profile exists', async () => {
     professionals.findOne.mockResolvedValue(null);
 
     const context = await service.resolve('user-id', 'session-id');
 
     expect(context.capabilities).toContain(AuthCapability.PERSONA_PROFESSIONAL);
     expect(context.professional).toBeNull();
-    expect(context.capabilities).not.toContain(
+    expect(context.capabilities).toContain(
       AuthCapability.PROFESSIONAL_ONBOARDING,
     );
     expect(context.capabilities).not.toContain(
@@ -117,6 +117,17 @@ describe('AuthContextService', () => {
     );
     expect(context.capabilities).not.toContain(
       AuthCapability.PROFESSIONAL_OPERATIONAL,
+    );
+  });
+
+  it('withholds professional onboarding without the professional persona', async () => {
+    personas.find.mockResolvedValue([]);
+    professionals.findOne.mockResolvedValue(null);
+
+    const context = await service.resolve('user-id', 'session-id');
+
+    expect(context.capabilities).not.toContain(
+      AuthCapability.PROFESSIONAL_ONBOARDING,
     );
   });
 
