@@ -1,6 +1,10 @@
 // Authentication
 export const ACCOUNT_CREATED = 'account created';
 export const ACCOUNT_ALREADY_EXISTS = 'account already exists';
+export const EMAIL_ALREADY_REGISTERED =
+  'This email is already registered. Please log in instead.';
+export const REGISTRATION_ALREADY_EXISTS =
+  'This email or registration number is already registered.';
 export const ACTIVATE_ACCOUNT = 'activate account';
 export const LOGIN_SUCCESS = 'login success';
 export const LOGIN_FAILED = 'login failed';

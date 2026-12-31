@@ -62,6 +62,11 @@ maps to Healthcare Professional and does not create a separate signup intent.
 
 Registration does not return an ordinary access or refresh token.
 
+Only a verified email is taken. Registering it again returns `409`. When the
+stored account never verified its email, a new registration replaces it, along
+with the pending organization it created, and sends a new code. The 60-second
+resend cooldown still applies and returns `429`.
+
 ## Authentication challenges
 
 Email verification, password reset, invitation, and MFA use purpose-bound
@@ -100,11 +105,6 @@ Public resend is challenge-bound and purpose-bound by its route. Initial
 email-based recovery remains generic and returns no handle. Stable error codes,
 retry metadata, and the trusted recovery-link contract are documented in
 `auth-challenge-continuation.md`.
-
-Recovery is also available to accounts that never finished email verification.
-Completing it proves mailbox ownership, so it verifies the email, activates the
-account, and replaces the password. Suspended and deactivated accounts stay
-ineligible and receive the same generic response.
 
 Raw codes and reset tokens must not enter PostgreSQL, logs, outbox events, failed
 jobs, or analytics.

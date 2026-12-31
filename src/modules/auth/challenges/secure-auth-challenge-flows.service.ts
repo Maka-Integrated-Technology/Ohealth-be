@@ -8,7 +8,7 @@ import {
   HttpStatus,
   Injectable,
 } from '@nestjs/common';
-import { DataSource, EntityManager, IsNull, Raw } from 'typeorm';
+import { DataSource, IsNull, Raw } from 'typeorm';
 
 import * as sysMsg from '../../../constants/system.messages';
 import { UserAccountStatusHistory } from '../../user/entities/user-account-status-history.entity';
@@ -315,7 +315,19 @@ export class SecureAuthChallengeFlowsService {
           });
           if (!user) throw new Error('Challenge subject missing.');
           this.policy.assertCanVerifyContact(user);
-          const saved = await this.activateVerifiedContact(manager, user);
+          const now = new Date();
+          user.account_status = AccountStatus.ACTIVE;
+          user.email_verified_at = now;
+          user.is_active = true;
+          user.is_verified = true;
+          const saved = await manager.save(User, user);
+          await manager.insert(UserAccountStatusHistory, {
+            user_id: user.id,
+            previous_status: AccountStatus.PENDING_VERIFICATION,
+            new_status: AccountStatus.ACTIVE,
+            changed_by_user_id: null,
+            reason: 'verified_contact_challenge',
+          });
           await this.audit.recordInTransaction(manager, {
             event_type: AuthSecurityEventType.CONTACT_VERIFICATION,
             outcome: AuthSecurityEventOutcome.SUCCEEDED,
@@ -356,11 +368,6 @@ export class SecureAuthChallengeFlowsService {
             lock: { mode: 'pessimistic_write' },
           });
           if (!user) throw new Error('Recovery challenge subject missing.');
-          // The emailed code proves mailbox ownership, so an account that never
-          // finished verification is activated here instead of staying stuck.
-          if (this.isAwaitingVerification(user)) {
-            await this.activateVerifiedContact(manager, user);
-          }
           // Account may have been suspended since recovery was issued.
           this.policy.assertCanAuthenticate(user);
           await manager.update(User, user.id, {
@@ -400,40 +407,6 @@ export class SecureAuthChallengeFlowsService {
     }
   }
 
-  private isAwaitingVerification(user: User | null): boolean {
-    return (
-      user?.account_status === AccountStatus.PENDING_VERIFICATION &&
-      !user.email_verified_at
-    );
-  }
-
-  private canRecover(user: User | null): boolean {
-    return (
-      this.isAwaitingVerification(user) ||
-      (user?.account_status === AccountStatus.ACTIVE &&
-        !!user.email_verified_at)
-    );
-  }
-
-  private async activateVerifiedContact(
-    manager: EntityManager,
-    user: User,
-  ): Promise<User> {
-    user.account_status = AccountStatus.ACTIVE;
-    user.email_verified_at = new Date();
-    user.is_active = true;
-    user.is_verified = true;
-    const saved = await manager.save(User, user);
-    await manager.insert(UserAccountStatusHistory, {
-      user_id: user.id,
-      previous_status: AccountStatus.PENDING_VERIFICATION,
-      new_status: AccountStatus.ACTIVE,
-      changed_by_user_id: null,
-      reason: 'verified_contact_challenge',
-    });
-    return saved;
-  }
-
   private async queueForEligibleAccount(
     rawEmail: string,
     purpose: AuthChallengePurpose,
@@ -460,8 +433,15 @@ export class SecureAuthChallengeFlowsService {
         });
         if (!user) return;
         if (purpose === AuthChallengePurpose.CONTACT_VERIFICATION) {
-          if (!this.isAwaitingVerification(user)) return;
-        } else if (!this.canRecover(user)) {
+          if (
+            user.account_status !== AccountStatus.PENDING_VERIFICATION ||
+            user.email_verified_at
+          )
+            return;
+        } else if (
+          user.account_status !== AccountStatus.ACTIVE ||
+          !user.email_verified_at
+        ) {
           return;
         }
         // Never disclose whether a matching user has an unexpired challenge.
@@ -522,9 +502,11 @@ export class SecureAuthChallengeFlowsService {
           });
           const eligible =
             purpose === AuthChallengePurpose.CONTACT_VERIFICATION
-              ? this.isAwaitingVerification(user)
+              ? user?.account_status === AccountStatus.PENDING_VERIFICATION &&
+                !user.email_verified_at
               : purpose === AuthChallengePurpose.PASSWORD_RECOVERY
-                ? this.canRecover(user)
+                ? user?.account_status === AccountStatus.ACTIVE &&
+                  !!user.email_verified_at
                 : this.canAuthenticate(user);
           if (!eligible) {
             throw new AuthChallengeException(

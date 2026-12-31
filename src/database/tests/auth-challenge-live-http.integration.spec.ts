@@ -2043,44 +2043,6 @@ integration('Live challenge routes on actual HTTP and PostgreSQL', () => {
       .expect(400);
   }, 20_000);
 
-  it('lets an account that never verified recover by email and then log in', async () => {
-    const user = await createUser('stuck-signup', 'pending_verification');
-    const password = 'a memorable recovered passphrase';
-    await request(app.getHttpServer())
-      .post('/api/auth/forgot-password')
-      .send({ email: user.email })
-      .expect(202);
-    await delivery.dispatchBatch(1);
-    const code = mail.mock.calls[mail.mock.calls.length - 1][0].templateData
-      .otp as string;
-    const challenges: Array<{ id: string }> = await database.query(
-      'SELECT id FROM auth_challenges WHERE subject_user_id = $1 AND purpose = $2',
-      [user.id, AuthChallengePurpose.PASSWORD_RECOVERY],
-    );
-    expect(challenges).toHaveLength(1);
-    await request(app.getHttpServer())
-      .post('/api/auth/reset-password')
-      .send({
-        challenge_id: challenges[0].id,
-        code,
-        newPassword: password,
-      })
-      .expect(201);
-    const saved: Array<{
-      account_status: string;
-      email_verified_at: Date | null;
-    }> = await database.query(
-      'SELECT account_status, email_verified_at FROM users WHERE id = $1',
-      [user.id],
-    );
-    expect(saved[0].account_status).toBe('active');
-    expect(saved[0].email_verified_at).not.toBeNull();
-    await request(app.getHttpServer())
-      .post('/api/auth/login')
-      .send({ email: user.email, password })
-      .expect(200);
-  });
-
   it('registers and verifies contact through the real HTTP service, then rejects replay', async () => {
     const email = 'signup+' + randomUUID() + '@example.test';
     const registered = await request(app.getHttpServer())
@@ -2591,7 +2553,7 @@ integration('Live challenge routes on actual HTTP and PostgreSQL', () => {
           .send(payload),
       ),
     );
-    expect(duplicate.map((reply) => reply.status).sort()).toEqual([201, 409]);
+    expect(duplicate.map((reply) => reply.status).sort()).toEqual([201, 429]);
     const deniedAfter: Array<{ count: number }> = await database.query(
       `SELECT count(*)::int AS count FROM auth_security_events
        WHERE event_type = 'registration' AND outcome = 'denied'`,
@@ -2615,6 +2577,56 @@ integration('Live challenge routes on actual HTTP and PostgreSQL', () => {
       retries[1].body.data.challenge_id,
     );
   }, 30_000);
+
+  it('lets an unverified email register again but keeps a verified one', async () => {
+    const suffix = randomUUID();
+    const email = `again+${suffix}@example.test`;
+    const signup = (password: string) =>
+      request(app.getHttpServer())
+        .post('/api/auth/signup')
+        .send({
+          first_name: 'Ada',
+          last_name: 'Again',
+          email,
+          password,
+          intent: 'pharmacy',
+          accepted_terms_version: 'terms-v1',
+          accepted_privacy_version: 'privacy-v1',
+          organization: {
+            name: 'OHealth Pharmacy',
+            registration_number: `RC-${suffix}`,
+            location: 'Lagos',
+            contact_email: email,
+          },
+        });
+    const first = await signup('a memorable first passphrase').expect(201);
+    await signup('a memorable second passphrase').expect(429);
+    await database.query(
+      "UPDATE auth_challenges SET issued_at = issued_at - interval '61 seconds' WHERE id = $1",
+      [first.body.data.challenge_id],
+    );
+    const second = await signup('a memorable second passphrase').expect(201);
+    expect(second.body.data.challenge_id).not.toBe(
+      first.body.data.challenge_id,
+    );
+    const stored: Array<{ users: number; organizations: number }> =
+      await database.query(
+        `SELECT (SELECT count(*)::int FROM users WHERE email = $1) AS users,
+                (SELECT count(*)::int FROM organizations
+                 WHERE registration_number ILIKE $2) AS organizations`,
+        [email, `RC-${suffix}`],
+      );
+    expect(stored).toEqual([{ users: 1, organizations: 1 }]);
+
+    await database.query(
+      "UPDATE users SET account_status = 'active', email_verified_at = now() WHERE email = $1",
+      [email],
+    );
+    const taken = await signup('a memorable third passphrase').expect(409);
+    expect(taken.body.message).toBe(
+      'This email is already registered. Please log in instead.',
+    );
+  }, 20_000);
 
   it('fails a registration replay that races behind contact verification', async () => {
     const suffix = randomUUID();
