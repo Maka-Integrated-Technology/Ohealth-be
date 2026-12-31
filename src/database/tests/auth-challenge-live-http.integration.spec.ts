@@ -2553,7 +2553,7 @@ integration('Live challenge routes on actual HTTP and PostgreSQL', () => {
           .send(payload),
       ),
     );
-    expect(duplicate.map((reply) => reply.status).sort()).toEqual([201, 409]);
+    expect(duplicate.map((reply) => reply.status).sort()).toEqual([201, 429]);
     const deniedAfter: Array<{ count: number }> = await database.query(
       `SELECT count(*)::int AS count FROM auth_security_events
        WHERE event_type = 'registration' AND outcome = 'denied'`,
@@ -2577,6 +2577,56 @@ integration('Live challenge routes on actual HTTP and PostgreSQL', () => {
       retries[1].body.data.challenge_id,
     );
   }, 30_000);
+
+  it('lets an unverified email register again but keeps a verified one', async () => {
+    const suffix = randomUUID();
+    const email = `again+${suffix}@example.test`;
+    const signup = (password: string) =>
+      request(app.getHttpServer())
+        .post('/api/auth/signup')
+        .send({
+          first_name: 'Ada',
+          last_name: 'Again',
+          email,
+          password,
+          intent: 'pharmacy',
+          accepted_terms_version: 'terms-v1',
+          accepted_privacy_version: 'privacy-v1',
+          organization: {
+            name: 'OHealth Pharmacy',
+            registration_number: `RC-${suffix}`,
+            location: 'Lagos',
+            contact_email: email,
+          },
+        });
+    const first = await signup('a memorable first passphrase').expect(201);
+    await signup('a memorable second passphrase').expect(429);
+    await database.query(
+      "UPDATE auth_challenges SET issued_at = issued_at - interval '61 seconds' WHERE id = $1",
+      [first.body.data.challenge_id],
+    );
+    const second = await signup('a memorable second passphrase').expect(201);
+    expect(second.body.data.challenge_id).not.toBe(
+      first.body.data.challenge_id,
+    );
+    const stored: Array<{ users: number; organizations: number }> =
+      await database.query(
+        `SELECT (SELECT count(*)::int FROM users WHERE email = $1) AS users,
+                (SELECT count(*)::int FROM organizations
+                 WHERE registration_number ILIKE $2) AS organizations`,
+        [email, `RC-${suffix}`],
+      );
+    expect(stored).toEqual([{ users: 1, organizations: 1 }]);
+
+    await database.query(
+      "UPDATE users SET account_status = 'active', email_verified_at = now() WHERE email = $1",
+      [email],
+    );
+    const taken = await signup('a memorable third passphrase').expect(409);
+    expect(taken.body.message).toBe(
+      'This email is already registered. Please log in instead.',
+    );
+  }, 20_000);
 
   it('fails a registration replay that races behind contact verification', async () => {
     const suffix = randomUUID();

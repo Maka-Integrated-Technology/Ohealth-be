@@ -62,6 +62,11 @@ maps to Healthcare Professional and does not create a separate signup intent.
 
 Registration does not return an ordinary access or refresh token.
 
+Only a verified email is taken. Registering it again returns `409`. When the
+stored account never verified its email, a new registration replaces it, along
+with the pending organization it created, and sends a new code. The 60-second
+resend cooldown still applies and returns `429`.
+
 ## Authentication challenges
 
 Email verification, password reset, invitation, and MFA use purpose-bound

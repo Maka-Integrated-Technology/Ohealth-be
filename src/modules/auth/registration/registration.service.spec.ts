@@ -307,6 +307,61 @@ describe('RegistrationService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
+  describe('when the email is already stored', () => {
+    const stored = (
+      accountStatus: AccountStatus,
+      verifiedAt: Date | null,
+      waitSeconds = -1,
+    ) =>
+      query.mockImplementation(async (sql: string) => {
+        if (sql.includes('FROM users') && sql.includes('SELECT'))
+          return [
+            {
+              id: 'old-user',
+              account_status: accountStatus,
+              email_verified_at: verifiedAt,
+            },
+          ];
+        if (sql.includes('FROM auth_challenges'))
+          return [{ wait_seconds: waitSeconds }];
+        return [];
+      });
+    const deleted = () =>
+      query.mock.calls.some(([sql]) => sql.startsWith('DELETE FROM users'));
+
+    it('replaces an account that never verified its email', async () => {
+      stored(AccountStatus.PENDING_VERIFICATION, null);
+      await expect(
+        service.register(base(SignupIntent.PATIENT)),
+      ).resolves.toMatchObject({ message: 'Verification code queued' });
+      expect(deleted()).toBe(true);
+    });
+
+    it.each([
+      [AccountStatus.ACTIVE, new Date()],
+      [AccountStatus.SUSPENDED, new Date()],
+      [AccountStatus.DEACTIVATED, null],
+      [AccountStatus.PENDING_VERIFICATION, new Date()],
+    ])('keeps a %s account and asks for login', async (status, verifiedAt) => {
+      stored(status, verifiedAt);
+      await expect(
+        service.register(base(SignupIntent.PATIENT)),
+      ).rejects.toThrow('This email is already registered.');
+      expect(deleted()).toBe(false);
+    });
+
+    it('keeps the resend cooldown between sign-ups', async () => {
+      stored(AccountStatus.PENDING_VERIFICATION, null, 42.2);
+      await expect(
+        service.register(base(SignupIntent.PATIENT)),
+      ).rejects.toMatchObject({
+        status: 429,
+        response: { retry_after_seconds: 43 },
+      });
+      expect(deleted()).toBe(false);
+    });
+  });
+
   it('rejects malformed retry keys and normalized duplicate races', async () => {
     await expect(
       service.register(base(SignupIntent.PATIENT), 'predictable-key'),
