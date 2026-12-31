@@ -233,6 +233,7 @@ describe('OAuthService', () => {
       emailVerified: true,
       givenName: 'New',
       familyName: 'Patient',
+      picture: 'https://lh3.googleusercontent.com/a/new',
     });
     manager.findOne.mockResolvedValueOnce(null);
     manager.createQueryBuilder.mockReturnValue({
@@ -256,6 +257,7 @@ describe('OAuthService', () => {
       manager,
       expect.objectContaining({
         personaType: 'patient',
+        image: 'https://lh3.googleusercontent.com/a/new',
         passwordAuthenticationEnabled: false,
         acceptedTermsVersion: 'terms-v1',
         acceptedPrivacyVersion: 'privacy-v1',
@@ -333,6 +335,7 @@ describe('OAuthService', () => {
       email: 'professional@example.com',
       emailVerified: true,
       givenName: 'Pro',
+      picture: 'http://insecure.example/photo',
       familyName: 'User',
     });
     manager.findOne.mockResolvedValueOnce(null);
@@ -361,6 +364,7 @@ describe('OAuthService', () => {
       expect.objectContaining({
         accountStatus: AccountStatus.PENDING_VERIFICATION,
         personaType: 'healthcare_professional',
+        image: null,
       }),
     );
   });

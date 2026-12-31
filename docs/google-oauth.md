@@ -74,6 +74,9 @@ two minutes. A one-shot local dispatch remains available through
 
 ## Signup and contact verification
 
+Google signup saves the first name, last name, email, and profile picture address
+on the new account. Logging in never overwrites them.
+
 Google signup supports only `patient` and `healthcare_professional`. Organization
 intents return `OAUTH_INTENT_NOT_SUPPORTED`. Gmail and verified Google Workspace
 identities provide authoritative contact verification. Other Google-verified

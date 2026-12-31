@@ -33,6 +33,7 @@ describe('GoogleTokenVerifierService', () => {
       email_verified: true,
       given_name: 'Ada',
       family_name: 'Obi',
+      picture: 'https://lh3.googleusercontent.com/a/ada',
     });
     await expect(
       service.verify('signed-token', 'web-client-id', 'hash:bound-nonce'),
@@ -40,6 +41,7 @@ describe('GoogleTokenVerifierService', () => {
       issuer: 'https://accounts.google.com',
       subject: 'google-subject',
       email: 'person@gmail.com',
+      picture: 'https://lh3.googleusercontent.com/a/ada',
     });
   });
 

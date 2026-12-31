@@ -430,6 +430,7 @@ export class OAuthService {
         passwordAuthenticationEnabled: false,
         firstName: this.safeName(proof.givenName, 'OHealth'),
         lastName: this.safeName(proof.familyName, 'User'),
+        image: this.safePicture(proof.picture),
         accountStatus: authoritative
           ? AccountStatus.ACTIVE
           : AccountStatus.PENDING_VERIFICATION,
@@ -594,6 +595,10 @@ export class OAuthService {
     ) {
       throw new OAuthException('OAUTH_LEGAL_VERSION_STALE');
     }
+  }
+
+  private safePicture(value: string | undefined): string | null {
+    return value?.startsWith('https://') && value.length <= 2048 ? value : null;
   }
 
   private safeName(value: string | undefined, fallback: string): string {

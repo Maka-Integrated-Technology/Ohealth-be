@@ -24,6 +24,7 @@ export interface IAccountProvisioningInput {
   passwordAuthenticationEnabled: boolean;
   firstName: string;
   lastName: string;
+  image?: string | null;
   accountStatus: AccountStatus;
   emailVerifiedAt: Date | null;
   personaType: UserPersonaType | null;
@@ -49,6 +50,7 @@ export class AccountProvisioningService {
         password_authentication_enabled: input.passwordAuthenticationEnabled,
         first_name: input.firstName,
         last_name: input.lastName,
+        image: input.image ?? null,
         account_status: input.accountStatus,
         email_verified_at: input.emailVerifiedAt,
         is_active: active,

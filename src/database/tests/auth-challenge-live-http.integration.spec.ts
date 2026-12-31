@@ -458,6 +458,7 @@ integration('Live challenge routes on actual HTTP and PostgreSQL', () => {
                   subject: proof.subject,
                   email: proof.email,
                   emailVerified: true,
+                  picture: 'https://lh3.googleusercontent.com/a/photo',
                 };
               },
             ),
@@ -2657,7 +2658,7 @@ integration('Live challenge routes on actual HTTP and PostgreSQL', () => {
     };
     const usersWith = (email: string) =>
       database.query(
-        `SELECT u.id, u.account_status, u.password_authentication_enabled AS password,
+        `SELECT u.id, u.image, u.account_status, u.password_authentication_enabled AS password,
                 (SELECT count(*)::int FROM external_identities e WHERE e.user_id = u.id) AS google
          FROM users u WHERE u.email = $1`,
         [email],
@@ -2694,6 +2695,7 @@ integration('Live challenge routes on actual HTTP and PostgreSQL', () => {
     expect(created).toEqual([
       {
         id: expect.any(String),
+        image: 'https://lh3.googleusercontent.com/a/photo',
         account_status: 'active',
         password: false,
         google: 1,

@@ -11,6 +11,7 @@ export interface IVerifiedGoogleIdentity {
   emailVerified: boolean;
   givenName?: string;
   familyName?: string;
+  picture?: string;
   hostedDomain?: string;
 }
 
@@ -51,6 +52,7 @@ export class GoogleTokenVerifierService {
         emailVerified: true,
         givenName: payload.given_name,
         familyName: payload.family_name,
+        picture: payload.picture,
         hostedDomain: payload.hd,
       };
     } catch {
