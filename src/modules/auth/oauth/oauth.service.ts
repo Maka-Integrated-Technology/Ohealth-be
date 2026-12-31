@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, EntityManager } from 'typeorm';
 
@@ -14,6 +14,7 @@ import {
   AuthChallengePurpose,
   AuthChallengeTransport,
 } from '../challenges/auth-challenge.entity';
+import { AuthChallengeException } from '../challenges/auth-challenge.error';
 import { AuthChallengeService } from '../challenges/auth-challenge.service';
 import { AuthContextService } from '../context/auth-context.service';
 import { AuthSession } from '../entities/auth.entity';
@@ -109,16 +110,18 @@ export class OAuthService {
       return await this.completeVerified(dto, expectedConsumer);
     } catch (error) {
       const safeError =
-        error instanceof OAuthException
+        error instanceof OAuthException || this.isCooldown(error)
           ? error
           : (error as { code?: string })?.code === '23505'
             ? new OAuthException('OAUTH_IDENTITY_CONFLICT')
             : new OAuthException('OAUTH_AUTHENTICATION_FAILED');
+      const errorCode =
+        safeError instanceof OAuthException ? safeError.errorCode : null;
       const eventType =
-        safeError.errorCode === 'OAUTH_IDENTITY_CONFLICT'
+        errorCode === 'OAUTH_IDENTITY_CONFLICT'
           ? AuthSecurityEventType.OAUTH_CONFLICT
-          : safeError.errorCode === 'OAUTH_ACCOUNT_LINK_REQUIRED' ||
-              safeError.errorCode === 'OAUTH_SIGNUP_REQUIRED'
+          : errorCode === 'OAUTH_ACCOUNT_LINK_REQUIRED' ||
+              errorCode === 'OAUTH_SIGNUP_REQUIRED'
             ? AuthSecurityEventType.OAUTH_SIGN_IN
             : AuthSecurityEventType.OAUTH_DENIAL;
       await this.audit.recordAttempt({
@@ -275,23 +278,71 @@ export class OAuthService {
     proof: IVerifiedGoogleIdentity,
     consumer: OAuthConsumer,
   ) {
+    const account = await this.findAccount(manager, proof);
+    if (!account) throw new OAuthException('OAUTH_SIGNUP_REQUIRED');
+    return this.startSession(
+      manager,
+      account.user,
+      account.identityId,
+      consumer,
+    );
+  }
+
+  /**
+   * Finds the account a Google identity may log in to. A verified account
+   * without Google is linked on the spot when Google runs the mailbox, because
+   * both sides have then proved the same owner. Unverified accounts are ignored:
+   * sign-up replaces them.
+   */
+  private async findAccount(
+    manager: EntityManager,
+    proof: IVerifiedGoogleIdentity,
+  ): Promise<{ user: User; identityId: string } | null> {
     const identity = await manager.findOne(ExternalIdentity, {
       where: { issuer: proof.issuer, subject: proof.subject },
     });
-    if (!identity) {
-      const emailOwner = await manager
-        .createQueryBuilder(User, 'user')
-        .where('lower(btrim(user.email)) = :email', { email: proof.email })
-        .getOne();
-      throw new OAuthException(
-        emailOwner ? 'OAUTH_ACCOUNT_LINK_REQUIRED' : 'OAUTH_SIGNUP_REQUIRED',
-      );
+    if (identity) {
+      const user = await manager.findOne(User, {
+        where: { id: identity.user_id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!user) throw new OAuthException('OAUTH_AUTHENTICATION_FAILED');
+      return this.isUnverified(user) ? null : { user, identityId: identity.id };
     }
-    const user = await manager.findOne(User, {
-      where: { id: identity.user_id },
-      lock: { mode: 'pessimistic_write' },
+
+    const user = await manager
+      .createQueryBuilder(User, 'user')
+      .where('lower(btrim(user.email)) = :email', { email: proof.email })
+      .setLock('pessimistic_write')
+      .getOne();
+    if (!user || this.isUnverified(user)) return null;
+    if (!this.isAuthoritative(proof)) {
+      throw new OAuthException('OAUTH_ACCOUNT_LINK_REQUIRED');
+    }
+    this.assertAccount(user);
+    // A second Google identity on one account violates a unique key, which
+    // complete() reports as OAUTH_IDENTITY_CONFLICT.
+    const inserted = await manager.insert(ExternalIdentity, {
+      user_id: user.id,
+      provider: OAuthProvider.GOOGLE,
+      issuer: proof.issuer,
+      subject: proof.subject,
     });
-    if (!user) throw new OAuthException('OAUTH_AUTHENTICATION_FAILED');
+    await this.audit.recordInTransaction(manager, {
+      event_type: AuthSecurityEventType.OAUTH_LINK,
+      outcome: AuthSecurityEventOutcome.SUCCEEDED,
+      actor_user_id: user.id,
+      subject_user_id: user.id,
+    });
+    return { user, identityId: inserted.identifiers[0].id as string };
+  }
+
+  private async startSession(
+    manager: EntityManager,
+    user: User,
+    identityId: string,
+    consumer: OAuthConsumer,
+  ) {
     if (await this.mfa.isEnabled(manager, user.id)) {
       const challenge = await this.challenges.issueInTransaction(
         manager,
@@ -301,7 +352,7 @@ export class OAuthService {
           ? AuthChallengeTransport.WEB
           : AuthChallengeTransport.MOBILE,
       );
-      await manager.update(ExternalIdentity, identity.id, {
+      await manager.update(ExternalIdentity, identityId, {
         last_authenticated_at: new Date(),
       });
       await this.audit.recordInTransaction(manager, {
@@ -319,7 +370,7 @@ export class OAuthService {
       };
     }
     const session = await this.sessions.issueInTransaction(manager, user.id);
-    await manager.update(ExternalIdentity, identity.id, {
+    await manager.update(ExternalIdentity, identityId, {
       last_authenticated_at: new Date(),
     });
     await this.audit.recordInTransaction(manager, {
@@ -339,24 +390,32 @@ export class OAuthService {
   private async signUp(
     manager: EntityManager,
     transaction: {
+      consumer: OAuthConsumer;
       intent: SignupIntent | null;
       accepted_terms_version: string | null;
       accepted_privacy_version: string | null;
     },
     proof: IVerifiedGoogleIdentity,
   ) {
-    const linked = await manager.findOne(ExternalIdentity, {
-      where: { issuer: proof.issuer, subject: proof.subject },
-    });
-    if (linked) throw new OAuthException('OAUTH_IDENTITY_CONFLICT');
-    const emailOwner = await manager
-      .createQueryBuilder(User, 'user')
-      .where('lower(btrim(user.email)) = :email', { email: proof.email })
-      .getOne();
-    if (emailOwner) throw new OAuthException('OAUTH_ACCOUNT_LINK_REQUIRED');
+    const authoritative = this.isAuthoritative(proof);
+    await this.provisioning.lockEmail(manager, proof.email);
+    // Someone who already has an account is logged in, never registered twice.
+    const account = await this.findAccount(manager, proof);
+    if (account) {
+      return this.startSession(
+        manager,
+        account.user,
+        account.identityId,
+        transaction.consumer,
+      );
+    }
+    // Same rule as email sign-up: only a verified email is taken.
+    await this.provisioning.releaseUnverifiedEmail(
+      manager,
+      proof.email,
+      !authoritative,
+    );
 
-    const authoritative =
-      proof.email.endsWith('@gmail.com') || Boolean(proof.hostedDomain);
     const generatedSecret = randomBytes(32).toString('base64url');
     const password = await this.passwords.hashGeneratedSecret(generatedSecret);
     const persona =
@@ -371,6 +430,7 @@ export class OAuthService {
         passwordAuthenticationEnabled: false,
         firstName: this.safeName(proof.givenName, 'OHealth'),
         lastName: this.safeName(proof.familyName, 'User'),
+        image: this.safePicture(proof.picture),
         accountStatus: authoritative
           ? AccountStatus.ACTIVE
           : AccountStatus.PENDING_VERIFICATION,
@@ -499,6 +559,26 @@ export class OAuthService {
     }
   }
 
+  private isUnverified(user: User): boolean {
+    return (
+      user.account_status === AccountStatus.PENDING_VERIFICATION &&
+      !user.email_verified_at
+    );
+  }
+
+  /** Lets the client tell the user to wait instead of a generic failure. */
+  private isCooldown(error: unknown): error is AuthChallengeException {
+    return (
+      error instanceof AuthChallengeException &&
+      error.getStatus() === Number(HttpStatus.TOO_MANY_REQUESTS)
+    );
+  }
+
+  /** Google itself runs the mailbox, so its proof of ownership is enough. */
+  private isAuthoritative(proof: IVerifiedGoogleIdentity): boolean {
+    return proof.email.endsWith('@gmail.com') || Boolean(proof.hostedDomain);
+  }
+
   private assertSupportedIntent(intent?: SignupIntent): void {
     if (
       intent !== SignupIntent.PATIENT &&
@@ -515,6 +595,10 @@ export class OAuthService {
     ) {
       throw new OAuthException('OAUTH_LEGAL_VERSION_STALE');
     }
+  }
+
+  private safePicture(value: string | undefined): string | null {
+    return value?.startsWith('https://') && value.length <= 2048 ? value : null;
   }
 
   private safeName(value: string | undefined, fallback: string): string {
