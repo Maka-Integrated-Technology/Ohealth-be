@@ -9,7 +9,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource } from 'typeorm';
 
 import * as sysMsg from '../../../constants/system.messages';
 import { LegalDocumentType } from '../../identity/enums/legal-document-type.enum';
@@ -186,7 +186,7 @@ export class RegistrationService {
           }
         }
 
-        await this.releaseUnverifiedEmail(manager, input.email);
+        await this.provisioning.releaseUnverifiedEmail(manager, input.email);
 
         const acceptedAt = new Date();
         const user = await this.provisioning.provisionPersonaAndLegalIdentity(
@@ -296,82 +296,6 @@ export class RegistrationService {
       }
       throw error;
     }
-  }
-
-  /**
-   * Only a verified email is taken. A sign-up that was never verified is
-   * removed, with the pending organization it created, so its owner can
-   * register again from scratch.
-   */
-  private async releaseUnverifiedEmail(
-    manager: EntityManager,
-    email: string,
-  ): Promise<void> {
-    await manager.query(
-      'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
-      [`registration-email:${email}`],
-    );
-    const matches: Array<{
-      id: string;
-      account_status: AccountStatus;
-      email_verified_at: Date | null;
-    }> = await manager.query(
-      `SELECT id, account_status, email_verified_at
-       FROM users
-       WHERE lower(btrim(email)) = $1
-       LIMIT 1
-       FOR UPDATE`,
-      [email],
-    );
-    if (!matches.length) return;
-    const [existing] = matches;
-    if (
-      existing.account_status !== AccountStatus.PENDING_VERIFICATION ||
-      existing.email_verified_at
-    ) {
-      throw new ConflictException(sysMsg.EMAIL_ALREADY_REGISTERED);
-    }
-
-    // Deleting the account also deletes its challenges, so keep the resend
-    // cooldown here or repeated sign-ups could flood someone's inbox.
-    const recent: Array<{ wait_seconds: number }> = await manager.query(
-      `SELECT EXTRACT(EPOCH FROM issued_at + interval '60 seconds' - now())::float
-         AS wait_seconds
-       FROM auth_challenges
-       WHERE subject_user_id = $1 AND purpose = $2
-       ORDER BY issued_at DESC
-       LIMIT 1`,
-      [existing.id, AuthChallengePurpose.CONTACT_VERIFICATION],
-    );
-    if (recent.length && recent[0].wait_seconds > 0) {
-      throw new AuthChallengeException(
-        AuthChallengeErrorCode.COOLDOWN,
-        HttpStatus.TOO_MANY_REQUESTS,
-        recent[0].wait_seconds,
-      );
-    }
-
-    await manager.query(
-      `DELETE FROM organizations o
-       USING organization_memberships m
-       WHERE m.organization_id = o.id
-         AND m.user_id = $1
-         AND m.role = $2
-         AND o.verification_status = $3
-         AND NOT EXISTS (
-           SELECT 1 FROM organization_memberships other
-           WHERE other.organization_id = o.id AND other.user_id <> $1
-         )`,
-      [
-        existing.id,
-        OrganizationMembershipRole.OWNER,
-        OrganizationVerificationStatus.PENDING,
-      ],
-    );
-    await manager.query('DELETE FROM patient_profiles WHERE user_id = $1', [
-      existing.id,
-    ]);
-    await manager.query('DELETE FROM users WHERE id = $1', [existing.id]);
   }
 
   private replay(

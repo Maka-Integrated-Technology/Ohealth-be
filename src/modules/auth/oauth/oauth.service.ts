@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, EntityManager } from 'typeorm';
 
@@ -14,6 +14,7 @@ import {
   AuthChallengePurpose,
   AuthChallengeTransport,
 } from '../challenges/auth-challenge.entity';
+import { AuthChallengeException } from '../challenges/auth-challenge.error';
 import { AuthChallengeService } from '../challenges/auth-challenge.service';
 import { AuthContextService } from '../context/auth-context.service';
 import { AuthSession } from '../entities/auth.entity';
@@ -109,16 +110,18 @@ export class OAuthService {
       return await this.completeVerified(dto, expectedConsumer);
     } catch (error) {
       const safeError =
-        error instanceof OAuthException
+        error instanceof OAuthException || this.isCooldown(error)
           ? error
           : (error as { code?: string })?.code === '23505'
             ? new OAuthException('OAUTH_IDENTITY_CONFLICT')
             : new OAuthException('OAUTH_AUTHENTICATION_FAILED');
+      const errorCode =
+        safeError instanceof OAuthException ? safeError.errorCode : null;
       const eventType =
-        safeError.errorCode === 'OAUTH_IDENTITY_CONFLICT'
+        errorCode === 'OAUTH_IDENTITY_CONFLICT'
           ? AuthSecurityEventType.OAUTH_CONFLICT
-          : safeError.errorCode === 'OAUTH_ACCOUNT_LINK_REQUIRED' ||
-              safeError.errorCode === 'OAUTH_SIGNUP_REQUIRED'
+          : errorCode === 'OAUTH_ACCOUNT_LINK_REQUIRED' ||
+              errorCode === 'OAUTH_SIGNUP_REQUIRED'
             ? AuthSecurityEventType.OAUTH_SIGN_IN
             : AuthSecurityEventType.OAUTH_DENIAL;
       await this.audit.recordAttempt({
@@ -345,18 +348,29 @@ export class OAuthService {
     },
     proof: IVerifiedGoogleIdentity,
   ) {
-    const linked = await manager.findOne(ExternalIdentity, {
-      where: { issuer: proof.issuer, subject: proof.subject },
-    });
-    if (linked) throw new OAuthException('OAUTH_IDENTITY_CONFLICT');
+    const authoritative = this.isAuthoritative(proof);
+    await this.provisioning.lockEmail(manager, proof.email);
     const emailOwner = await manager
       .createQueryBuilder(User, 'user')
       .where('lower(btrim(user.email)) = :email', { email: proof.email })
       .getOne();
-    if (emailOwner) throw new OAuthException('OAUTH_ACCOUNT_LINK_REQUIRED');
+    const unverified = emailOwner !== null && this.isUnverified(emailOwner);
+    if (unverified) {
+      // Same rule as email sign-up: only a verified email is taken.
+      await this.provisioning.releaseUnverifiedEmail(
+        manager,
+        proof.email,
+        !authoritative,
+      );
+    }
+    const linked = await manager.findOne(ExternalIdentity, {
+      where: { issuer: proof.issuer, subject: proof.subject },
+    });
+    if (linked) throw new OAuthException('OAUTH_IDENTITY_CONFLICT');
+    if (emailOwner && !unverified) {
+      throw new OAuthException('OAUTH_ACCOUNT_LINK_REQUIRED');
+    }
 
-    const authoritative =
-      proof.email.endsWith('@gmail.com') || Boolean(proof.hostedDomain);
     const generatedSecret = randomBytes(32).toString('base64url');
     const password = await this.passwords.hashGeneratedSecret(generatedSecret);
     const persona =
@@ -497,6 +511,26 @@ export class OAuthService {
     } catch {
       throw new OAuthException('OAUTH_AUTHENTICATION_FAILED');
     }
+  }
+
+  private isUnverified(user: User): boolean {
+    return (
+      user.account_status === AccountStatus.PENDING_VERIFICATION &&
+      !user.email_verified_at
+    );
+  }
+
+  /** Lets the client tell the user to wait instead of a generic failure. */
+  private isCooldown(error: unknown): error is AuthChallengeException {
+    return (
+      error instanceof AuthChallengeException &&
+      error.getStatus() === Number(HttpStatus.TOO_MANY_REQUESTS)
+    );
+  }
+
+  /** Google itself runs the mailbox, so its proof of ownership is enough. */
+  private isAuthoritative(proof: IVerifiedGoogleIdentity): boolean {
+    return proof.email.endsWith('@gmail.com') || Boolean(proof.hostedDomain);
   }
 
   private assertSupportedIntent(intent?: SignupIntent): void {

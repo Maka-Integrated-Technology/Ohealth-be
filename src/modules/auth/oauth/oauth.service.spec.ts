@@ -56,7 +56,11 @@ describe('OAuthService', () => {
   };
   const authContext = { resolve: jest.fn() };
   const passwords = { hashGeneratedSecret: jest.fn() };
-  const provisioning = { provisionPersonaAndLegalIdentity: jest.fn() };
+  const provisioning = {
+    provisionPersonaAndLegalIdentity: jest.fn(),
+    lockEmail: jest.fn(),
+    releaseUnverifiedEmail: jest.fn(),
+  };
   const delivery = { queueInTransaction: jest.fn() };
   const audit = {
     recordInTransaction: jest.fn(),
@@ -261,6 +265,53 @@ describe('OAuthService', () => {
       'new-user',
     );
   });
+
+  it.each([
+    ['person@gmail.com', false],
+    ['person@example.com', true],
+  ])(
+    'replaces an unverified account when %s signs up with Google',
+    async (email, sendsCode) => {
+      const signup = {
+        operation: OAuthOperation.SIGNUP,
+        consumer: OAuthConsumer.WEB,
+        audience: 'web-client-id',
+        nonce_hash: 'nonce-hash',
+        intent: SignupIntent.HEALTHCARE_PROFESSIONAL,
+        accepted_terms_version: 'terms-v1',
+        accepted_privacy_version: 'privacy-v1',
+      };
+      transactions.load.mockResolvedValue(signup);
+      transactions.consumeInTransaction.mockResolvedValue(signup);
+      verifier.verify.mockResolvedValue({
+        issuer: 'https://accounts.google.com',
+        subject: 'google-subject',
+        email,
+        emailVerified: true,
+      });
+      manager.findOne.mockResolvedValueOnce(null);
+      manager.createQueryBuilder.mockReturnValue({
+        where: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue({
+          id: 'unverified-user',
+          account_status: AccountStatus.PENDING_VERIFICATION,
+          email_verified_at: null,
+        }),
+      });
+      delivery.queueInTransaction.mockResolvedValue({ challengeId: 'code' });
+
+      await service.complete(transactionDto, OAuthConsumer.WEB);
+
+      expect(provisioning.releaseUnverifiedEmail).toHaveBeenCalledWith(
+        manager,
+        email,
+        sendsCode,
+      );
+      expect(
+        provisioning.provisionPersonaAndLegalIdentity,
+      ).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('continues non-authoritative signup to contact verification without a session', async () => {
     const signup = {
