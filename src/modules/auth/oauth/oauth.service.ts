@@ -278,23 +278,71 @@ export class OAuthService {
     proof: IVerifiedGoogleIdentity,
     consumer: OAuthConsumer,
   ) {
+    const account = await this.findAccount(manager, proof);
+    if (!account) throw new OAuthException('OAUTH_SIGNUP_REQUIRED');
+    return this.startSession(
+      manager,
+      account.user,
+      account.identityId,
+      consumer,
+    );
+  }
+
+  /**
+   * Finds the account a Google identity may log in to. A verified account
+   * without Google is linked on the spot when Google runs the mailbox, because
+   * both sides have then proved the same owner. Unverified accounts are ignored:
+   * sign-up replaces them.
+   */
+  private async findAccount(
+    manager: EntityManager,
+    proof: IVerifiedGoogleIdentity,
+  ): Promise<{ user: User; identityId: string } | null> {
     const identity = await manager.findOne(ExternalIdentity, {
       where: { issuer: proof.issuer, subject: proof.subject },
     });
-    if (!identity) {
-      const emailOwner = await manager
-        .createQueryBuilder(User, 'user')
-        .where('lower(btrim(user.email)) = :email', { email: proof.email })
-        .getOne();
-      throw new OAuthException(
-        emailOwner ? 'OAUTH_ACCOUNT_LINK_REQUIRED' : 'OAUTH_SIGNUP_REQUIRED',
-      );
+    if (identity) {
+      const user = await manager.findOne(User, {
+        where: { id: identity.user_id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!user) throw new OAuthException('OAUTH_AUTHENTICATION_FAILED');
+      return this.isUnverified(user) ? null : { user, identityId: identity.id };
     }
-    const user = await manager.findOne(User, {
-      where: { id: identity.user_id },
-      lock: { mode: 'pessimistic_write' },
+
+    const user = await manager
+      .createQueryBuilder(User, 'user')
+      .where('lower(btrim(user.email)) = :email', { email: proof.email })
+      .setLock('pessimistic_write')
+      .getOne();
+    if (!user || this.isUnverified(user)) return null;
+    if (!this.isAuthoritative(proof)) {
+      throw new OAuthException('OAUTH_ACCOUNT_LINK_REQUIRED');
+    }
+    this.assertAccount(user);
+    // A second Google identity on one account violates a unique key, which
+    // complete() reports as OAUTH_IDENTITY_CONFLICT.
+    const inserted = await manager.insert(ExternalIdentity, {
+      user_id: user.id,
+      provider: OAuthProvider.GOOGLE,
+      issuer: proof.issuer,
+      subject: proof.subject,
     });
-    if (!user) throw new OAuthException('OAUTH_AUTHENTICATION_FAILED');
+    await this.audit.recordInTransaction(manager, {
+      event_type: AuthSecurityEventType.OAUTH_LINK,
+      outcome: AuthSecurityEventOutcome.SUCCEEDED,
+      actor_user_id: user.id,
+      subject_user_id: user.id,
+    });
+    return { user, identityId: inserted.identifiers[0].id as string };
+  }
+
+  private async startSession(
+    manager: EntityManager,
+    user: User,
+    identityId: string,
+    consumer: OAuthConsumer,
+  ) {
     if (await this.mfa.isEnabled(manager, user.id)) {
       const challenge = await this.challenges.issueInTransaction(
         manager,
@@ -304,7 +352,7 @@ export class OAuthService {
           ? AuthChallengeTransport.WEB
           : AuthChallengeTransport.MOBILE,
       );
-      await manager.update(ExternalIdentity, identity.id, {
+      await manager.update(ExternalIdentity, identityId, {
         last_authenticated_at: new Date(),
       });
       await this.audit.recordInTransaction(manager, {
@@ -322,7 +370,7 @@ export class OAuthService {
       };
     }
     const session = await this.sessions.issueInTransaction(manager, user.id);
-    await manager.update(ExternalIdentity, identity.id, {
+    await manager.update(ExternalIdentity, identityId, {
       last_authenticated_at: new Date(),
     });
     await this.audit.recordInTransaction(manager, {
@@ -342,6 +390,7 @@ export class OAuthService {
   private async signUp(
     manager: EntityManager,
     transaction: {
+      consumer: OAuthConsumer;
       intent: SignupIntent | null;
       accepted_terms_version: string | null;
       accepted_privacy_version: string | null;
@@ -350,26 +399,22 @@ export class OAuthService {
   ) {
     const authoritative = this.isAuthoritative(proof);
     await this.provisioning.lockEmail(manager, proof.email);
-    const emailOwner = await manager
-      .createQueryBuilder(User, 'user')
-      .where('lower(btrim(user.email)) = :email', { email: proof.email })
-      .getOne();
-    const unverified = emailOwner !== null && this.isUnverified(emailOwner);
-    if (unverified) {
-      // Same rule as email sign-up: only a verified email is taken.
-      await this.provisioning.releaseUnverifiedEmail(
+    // Someone who already has an account is logged in, never registered twice.
+    const account = await this.findAccount(manager, proof);
+    if (account) {
+      return this.startSession(
         manager,
-        proof.email,
-        !authoritative,
+        account.user,
+        account.identityId,
+        transaction.consumer,
       );
     }
-    const linked = await manager.findOne(ExternalIdentity, {
-      where: { issuer: proof.issuer, subject: proof.subject },
-    });
-    if (linked) throw new OAuthException('OAUTH_IDENTITY_CONFLICT');
-    if (emailOwner && !unverified) {
-      throw new OAuthException('OAUTH_ACCOUNT_LINK_REQUIRED');
-    }
+    // Same rule as email sign-up: only a verified email is taken.
+    await this.provisioning.releaseUnverifiedEmail(
+      manager,
+      proof.email,
+      !authoritative,
+    );
 
     const generatedSecret = randomBytes(32).toString('base64url');
     const password = await this.passwords.hashGeneratedSecret(generatedSecret);

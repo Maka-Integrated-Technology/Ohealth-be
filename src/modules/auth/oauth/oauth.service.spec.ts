@@ -237,6 +237,7 @@ describe('OAuthService', () => {
     manager.findOne.mockResolvedValueOnce(null);
     manager.createQueryBuilder.mockReturnValue({
       where: jest.fn().mockReturnThis(),
+      setLock: jest.fn().mockReturnThis(),
       getOne: jest.fn().mockResolvedValue(null),
     });
     passwords.hashGeneratedSecret.mockResolvedValue('generated-secret-hash');
@@ -292,6 +293,7 @@ describe('OAuthService', () => {
       manager.findOne.mockResolvedValueOnce(null);
       manager.createQueryBuilder.mockReturnValue({
         where: jest.fn().mockReturnThis(),
+        setLock: jest.fn().mockReturnThis(),
         getOne: jest.fn().mockResolvedValue({
           id: 'unverified-user',
           account_status: AccountStatus.PENDING_VERIFICATION,
@@ -336,6 +338,7 @@ describe('OAuthService', () => {
     manager.findOne.mockResolvedValueOnce(null);
     manager.createQueryBuilder.mockReturnValue({
       where: jest.fn().mockReturnThis(),
+      setLock: jest.fn().mockReturnThis(),
       getOne: jest.fn().mockResolvedValue(null),
     });
     passwords.hashGeneratedSecret.mockResolvedValue('generated-secret-hash');
@@ -383,34 +386,94 @@ describe('OAuthService', () => {
     expect(verifier.verify).not.toHaveBeenCalled();
   });
 
-  it('never links an unknown subject by email during sign-in', async () => {
-    manager.findOne.mockResolvedValueOnce(null);
-    manager.createQueryBuilder.mockReturnValue({
-      where: jest.fn().mockReturnThis(),
-      getOne: jest.fn().mockResolvedValue({ id: 'email-owner' }),
+  describe('when the Google email already has a verified account', () => {
+    const owner = {
+      id: 'email-owner',
+      account_status: AccountStatus.ACTIVE,
+      email_verified_at: new Date(),
+    };
+    beforeEach(() => {
+      manager.findOne.mockResolvedValueOnce(null);
+      manager.createQueryBuilder.mockReturnValue({
+        where: jest.fn().mockReturnThis(),
+        setLock: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(owner),
+      });
+      manager.insert.mockResolvedValue({ identifiers: [{ id: 'identity' }] });
     });
-    await expect(
-      service.complete(transactionDto, OAuthConsumer.WEB),
-    ).rejects.toMatchObject({
-      errorCode: 'OAUTH_ACCOUNT_LINK_REQUIRED',
+
+    it.each([OAuthOperation.SIGNIN, OAuthOperation.SIGNUP])(
+      'links it and logs in on %s',
+      async (operation) => {
+        const transaction = {
+          operation,
+          consumer: OAuthConsumer.WEB,
+          audience: 'web-client-id',
+          nonce_hash: 'nonce-hash',
+          intent: SignupIntent.PATIENT,
+          accepted_terms_version: 'terms-v1',
+          accepted_privacy_version: 'privacy-v1',
+        };
+        transactions.load.mockResolvedValue(transaction);
+        transactions.consumeInTransaction.mockResolvedValue(transaction);
+        await expect(
+          service.complete(transactionDto, OAuthConsumer.WEB),
+        ).resolves.toMatchObject({ access_token: 'access-token' });
+        expect(manager.insert).toHaveBeenCalledWith(
+          ExternalIdentity,
+          expect.objectContaining({
+            user_id: owner.id,
+            subject: 'google-subject',
+          }),
+        );
+        expect(
+          provisioning.provisionPersonaAndLegalIdentity,
+        ).not.toHaveBeenCalled();
+        expect(audit.recordInTransaction).toHaveBeenCalledWith(
+          manager,
+          expect.objectContaining({ event_type: 'oauth_link' }),
+        );
+      },
+    );
+
+    it('still asks for the MFA code', async () => {
+      mfa.isEnabled.mockResolvedValueOnce(true);
+      await expect(
+        service.complete(transactionDto, OAuthConsumer.WEB),
+      ).resolves.toHaveProperty('mfa_challenge_id');
+      expect(sessions.issueInTransaction).not.toHaveBeenCalled();
     });
-    expect(manager.insert).not.toHaveBeenCalledWith(
-      ExternalIdentity,
-      expect.anything(),
-    );
-    expect(sessions.issueInTransaction).not.toHaveBeenCalled();
-    expect(audit.recordAttempt).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event_type: 'oauth_sign_in',
-        outcome: 'denied',
-      }),
-    );
+
+    it('does not link a mailbox that Google does not run', async () => {
+      verifier.verify.mockResolvedValue({
+        issuer: 'https://accounts.google.com',
+        subject: 'google-subject',
+        email: 'person@example.com',
+        emailVerified: true,
+      });
+      await expect(
+        service.complete(transactionDto, OAuthConsumer.WEB),
+      ).rejects.toMatchObject({ errorCode: 'OAUTH_ACCOUNT_LINK_REQUIRED' });
+      expect(manager.insert).not.toHaveBeenCalled();
+      expect(sessions.issueInTransaction).not.toHaveBeenCalled();
+    });
+
+    it('does not link a blocked account', async () => {
+      accountPolicy.assertCanAuthenticate.mockImplementationOnce(() => {
+        throw new UnauthorizedException();
+      });
+      await expect(
+        service.complete(transactionDto, OAuthConsumer.WEB),
+      ).rejects.toMatchObject({ errorCode: 'OAUTH_AUTHENTICATION_FAILED' });
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
   });
 
   it('returns signup-required for an unknown subject and email', async () => {
     manager.findOne.mockResolvedValueOnce(null);
     manager.createQueryBuilder.mockReturnValue({
       where: jest.fn().mockReturnThis(),
+      setLock: jest.fn().mockReturnThis(),
       getOne: jest.fn().mockResolvedValue(null),
     });
     await expect(

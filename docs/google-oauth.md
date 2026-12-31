@@ -1,9 +1,23 @@
 # Canonical Google OAuth
 
 Issue #79 replaces the legacy email-matching Google login with a nonce-bound,
-one-time transaction flow. Google identities resolve only through the durable
-`(issuer, subject)` key in `external_identities`; a verified email is never an
-account-linking key.
+one-time transaction flow. Google identities resolve through the durable
+`(issuer, subject)` key in `external_identities`.
+
+An identity that is not linked yet is matched once by email:
+
+| Account with that email          | Google sign-in                | Google sign-up                |
+| -------------------------------- | ----------------------------- | ----------------------------- |
+| None                             | `OAUTH_SIGNUP_REQUIRED`       | creates the account           |
+| Never verified                   | `OAUTH_SIGNUP_REQUIRED`       | replaces the account          |
+| Verified, Gmail or Workspace     | links and logs in             | links and logs in             |
+| Verified, any other mail service | `OAUTH_ACCOUNT_LINK_REQUIRED` | `OAUTH_ACCOUNT_LINK_REQUIRED` |
+
+Linking by email is limited to mailboxes that Google runs (`@gmail.com`, or a
+token with a hosted domain) and to accounts whose email OHealth has verified, so
+both sides have proved the same owner. Blocked accounts are refused, MFA still
+applies, and the link is audited. The existing role is kept: signing up again
+never adds or changes one.
 
 ## Configuration
 

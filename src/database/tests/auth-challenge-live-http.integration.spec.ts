@@ -217,7 +217,7 @@ integration('Live challenge routes on actual HTTP and PostgreSQL', () => {
     await database.query(
       `CREATE TABLE external_identities (
          id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-         user_id uuid NOT NULL REFERENCES users(id),
+         user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
          provider varchar NOT NULL, issuer varchar NOT NULL,
          subject varchar NOT NULL, linked_at timestamptz NOT NULL DEFAULT now(),
          last_authenticated_at timestamptz,
@@ -2627,6 +2627,107 @@ integration('Live challenge routes on actual HTTP and PostgreSQL', () => {
       'This email is already registered. Please log in instead.',
     );
   }, 20_000);
+
+  it('lets Google log in to, or replace, an account with the same email', async () => {
+    const google = async (
+      operation: 'signin' | 'signup',
+      email: string,
+      subject: string,
+    ) => {
+      const started = await request(app.getHttpServer())
+        .post('/api/auth/oauth/google/transactions')
+        .send({
+          operation,
+          consumer: 'mobile',
+          audience: 'mobile-audience.test',
+          ...(operation === 'signup' && {
+            intent: 'healthcare_professional',
+            accepted_terms_version: 'terms-v1',
+            accepted_privacy_version: 'privacy-v1',
+          }),
+        })
+        .expect(201);
+      const { transaction_id, transaction_token, nonce, audience } =
+        started.body.data;
+      const token = randomUUID();
+      oauthProofs.set(token, { nonce, audience, subject, email });
+      return request(app.getHttpServer())
+        .post('/api/auth/oauth/google/complete')
+        .send({ transaction_id, transaction_token, id_token: token });
+    };
+    const usersWith = (email: string) =>
+      database.query(
+        `SELECT u.id, u.account_status, u.password_authentication_enabled AS password,
+                (SELECT count(*)::int FROM external_identities e WHERE e.user_id = u.id) AS google
+         FROM users u WHERE u.email = $1`,
+        [email],
+      );
+
+    const email = `google-${randomUUID()}@gmail.com`;
+    const subject = `google-${randomUUID()}`;
+    await request(app.getHttpServer())
+      .post('/api/auth/signup')
+      .send({
+        first_name: 'Ada',
+        last_name: 'Google',
+        email,
+        password: 'a memorable first passphrase',
+        intent: 'patient',
+        accepted_terms_version: 'terms-v1',
+        accepted_privacy_version: 'privacy-v1',
+      })
+      .expect(201);
+    const [abandoned] = await usersWith(email);
+
+    const unknown = await google('signin', email, subject);
+    expect([unknown.status, unknown.body.error_code]).toEqual([
+      409,
+      'OAUTH_SIGNUP_REQUIRED',
+    ]);
+    // Two clicks at once must still end in one account.
+    const signups = await Promise.all([
+      google('signup', email, subject),
+      google('signup', email, subject),
+    ]);
+    expect(signups.map((reply) => reply.status)).toEqual([200, 200]);
+    const created = await usersWith(email);
+    expect(created).toEqual([
+      {
+        id: expect.any(String),
+        account_status: 'active',
+        password: false,
+        google: 1,
+      },
+    ]);
+    expect(created[0].id).not.toBe(abandoned.id);
+
+    // A verified password account is kept as it is and gains Google login.
+    const verified = `google-${randomUUID()}@gmail.com`;
+    await database.query(
+      `INSERT INTO users (email, password, first_name, last_name, account_status, email_verified_at)
+       VALUES ($1, 'hash', 'Ada', 'Verified', 'active', now())`,
+      [verified],
+    );
+    const [before] = await usersWith(verified);
+    const linkedSubject = `google-${randomUUID()}`;
+    expect((await google('signin', verified, linkedSubject)).status).toBe(200);
+    expect((await google('signup', verified, linkedSubject)).status).toBe(200);
+    expect(await usersWith(verified)).toEqual([{ ...before, google: 1 }]);
+    const other = await google('signin', verified, `google-${randomUUID()}`);
+    expect(other.body.error_code).toBe('OAUTH_IDENTITY_CONFLICT');
+
+    // Google does not run this mailbox, so a code is sent and the wait applies.
+    const external = `google-${randomUUID()}@example.test`;
+    const externalSubject = `google-${randomUUID()}`;
+    expect((await google('signup', external, externalSubject)).status).toBe(
+      202,
+    );
+    const early = await google('signup', external, externalSubject);
+    expect([early.status, early.body.error_code]).toEqual([
+      429,
+      'AUTH_CHALLENGE_COOLDOWN',
+    ]);
+  }, 30_000);
 
   it('fails a registration replay that races behind contact verification', async () => {
     const suffix = randomUUID();

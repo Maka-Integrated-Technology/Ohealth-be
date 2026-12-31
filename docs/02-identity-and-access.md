@@ -163,8 +163,9 @@ backend-managed cookie.
 ## External identities and Google OAuth
 
 External providers are authenticators attached to the organization-neutral
-`User`. Provider identity is resolved by the immutable issuer and subject pair,
-never by email. Google signup, sign-in, and linking use short-lived one-time
+`User`. Provider identity is resolved by the immutable issuer and subject pair.
+Email is used only once, to link a Google-run mailbox to an account whose email
+is already verified. Google signup, sign-in, and linking use short-lived one-time
 backend transactions that bind operation, consumer, audience, nonce, signup
 intent, and legal versions. See `google-oauth.md` for the executable contract,
 privacy rules, and rollout configuration.
